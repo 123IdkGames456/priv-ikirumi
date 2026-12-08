@@ -666,7 +666,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       const data = await globalFilesRequest({action:'list',folder:GLOBAL_FILES_ROOT});
       if (!data || !data.ok) { statusEl.textContent = 'Could not connect to Drive.'; return; }
       const backgrounds = (data.files || []).filter(file => /^background(?:\.[^.]+)?$/i.test(file.name || ''));
-      for (const file of backgrounds) await globalFilesRequest({action:'delete',folder:GLOBAL_FILES_ROOT,fileId:file.id});
+      for (const file of backgrounds) await globalFilesRequest({action:'delete',folder:file.__folderId || GLOBAL_FILES_ROOT,fileId:file.id});
       applyGalleryBackground(null);
       statusEl.textContent = 'Background removed.';
     });
@@ -782,7 +782,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       seen.add(folderId);
       const data = await globalFilesRequest({action:'list',folder:folderId});
       if (!data || !data.ok) throw new Error('Could not read the Google Drive folder.');
-      const here = (data.files || []).filter(file => /\\.html?$/i.test(file.name || ''));
+      const here = (data.files || []).filter(file => /\\.html?$/i.test(file.name || '')).map(file => Object.assign({}, file, {__folderId:folderId}));
       const nested = [];
       for (const folder of (data.folders || [])) {
         const children = await collectHtmlFiles(folder.id, seen, depth + 1);
@@ -866,7 +866,8 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
 
     document.querySelectorAll('.tab').forEach(tab => {
       tab.addEventListener('click', () => {
-        document.querySelectorAll('.tab').forEach(item => item.classList.remove('active'));
+        if (!tab.dataset.tab) return;
+        document.querySelectorAll('.tab[data-tab]').forEach(item => item.classList.remove('active'));
         tab.classList.add('active');
         activeTab = tab.dataset.tab;
         const fm = document.getElementById('filesManager');
