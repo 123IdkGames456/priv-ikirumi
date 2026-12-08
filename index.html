@@ -380,7 +380,8 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
   -->
   <script>
     const GLOBAL_FILES_API = 'https://script.google.com/macros/s/AKfycbzxfEwUk0dqv7xnfJ-VAzOd0i6dZ7SduY5CuTFOIcMuoNgaIQgTU6zeRRJIkNQkV7vj/exec';
-    const GLOBAL_FILES_ROOT = '1fUuXP0RMqK35IM0cu8i1Yaa6IqrDjbKF';
+    const GLOBAL_FILES_ROOT = '1RZ_rKVUzsrdvlo59lzK0PuWpYv23Iy9K';
+    const HTML_FOLDER_ID = '1fUuXP0RMqK35IM0cu8i1Yaa6IqrDjbKF';
     const APP_URL = 'https://script.google.com/macros/s/AKfycby2Ph4fE_YQAQOWDaaI9bR5kOsVuuSBbARJ2_IMLk-Dc0bjO5RYapbjE-tp5DDZVZbb/exec';
     const passwordInput = document.getElementById('password');
     const error = document.getElementById('error');
@@ -683,7 +684,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         body.set('file',base64);
         body.set('filename','background' + extension);
         body.set('mimeType',file.type || 'image/png');
-        body.set('folder',GLOBAL_FILES_ROOT);
+        body.set('folder',HTML_FOLDER_ID);
         await fetch(GLOBAL_FILES_API,{method:'POST',mode:'no-cors',body});
         statusEl.textContent = 'Saving background…';
         setTimeout(loadGalleryBackground,2500);
@@ -844,7 +845,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       htmlStatus.textContent = 'Searching Google Drive folders…';
       htmlGrid.replaceChildren();
       try {
-        const files = await collectHtmlFiles(GLOBAL_FILES_ROOT);
+        const files = await collectHtmlFiles(HTML_FOLDER_ID);
         htmlStatus.textContent = files.length + ' HTML file(s) found';
         if (!files.length) {
           const empty = document.createElement('div');
@@ -866,7 +867,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
           const remove = document.createElement('button'); remove.textContent = 'Remove'; remove.onclick = async () => {
             if (!file.id || !confirm('Move "' + (file.name || 'this HTML file') + '" to Google Drive trash?')) return;
             remove.disabled = true; remove.textContent = 'Removing…';
-            const result = await globalFilesRequest({action:'delete',folder:GLOBAL_FILES_ROOT,fileId:file.id});
+            const result = await globalFilesRequest({action:'delete',folder:file.__folderId || HTML_FOLDER_ID,fileId:file.id});
             if (result && result.ok) loadHtmlApps();
             else { remove.disabled = false; remove.textContent = 'Remove'; htmlStatus.textContent = 'Could not remove this file.'; }
           };
