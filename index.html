@@ -344,7 +344,7 @@
     <div class="html-modal-card">
       <div class="html-modal-head"><h2 id="htmlAiHeading">Create with local AI</h2><button id="htmlAiClose" type="button">×</button></div>
       <div id="htmlAiHome">
-        <p>Choose how you want the local AI to create your HTML app.</p>
+        <p>Choose how you want the browser AI to create your HTML app.</p>
         <div class="ai-choice-grid">
           <button class="ai-choice-card" id="htmlAiIdeas" type="button"><strong>💡 Ideas for me</strong><span>Review your existing HTML apps and suggest up to 20 new ideas, one at a time.</span></button>
           <button class="ai-choice-card" id="htmlAiCustom" type="button"><strong>✍️ Custom</strong><span>Describe the app you want and let the AI build it.</span></button>
@@ -926,70 +926,104 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       document.getElementById('htmlPasteTitle').focus();
     };
     
-    const AI_MODEL = 'qwen2.5:0.5b';
-    const AI_BASE = 'http://localhost:11434';
+    const AI_MODEL_ID = 'HuggingFaceTB/SmolLM2-360M-Instruct';
+    const AI_RUNTIME_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2';
+    const AI_CACHE_KEY = 'ikirumi-browser-ai-smollm2-installed-v1';
     const aiModal = document.getElementById('htmlAiModal');
     const aiPanels = ['htmlAiHome','htmlAiCustomPanel','htmlAiIdeasPanel','htmlAiDownloadPanel'];
     let aiIdeas = [];
     let aiIdeaIndex = 0;
-    let aiPendingAction = null;
-    let aiOllamaReady = false;
+    let aiPipeline = null;
+    let aiRuntime = null;
+    let aiLoading = false;
 
     function showAiPanel(id) { aiPanels.forEach(panel => document.getElementById(panel).hidden = panel !== id); }
-    function openAiModal() { aiModal.classList.add('open'); aiModal.setAttribute('aria-hidden','false'); showAiPanel('htmlAiHome'); document.getElementById('htmlAiHomeStatus').textContent='Checking local AI…'; checkLocalAi(); }
+    function openAiModal() {
+      aiModal.classList.add('open'); aiModal.setAttribute('aria-hidden','false'); showAiPanel('htmlAiHome');
+      document.getElementById('htmlAiHomeStatus').textContent = localStorage.getItem(AI_CACHE_KEY) ? 'Browser AI is installed. Loading it when needed…' : 'Browser AI is not installed yet.';
+      if (!localStorage.getItem(AI_CACHE_KEY)) showAiDownload('Download the AI directly into this browser. No Ollama, EXE or API key is needed.', 'install');
+    }
     function closeAiModal() { aiModal.classList.remove('open'); aiModal.setAttribute('aria-hidden','true'); }
-    async function ollamaTags() {
-      const response = await fetch(AI_BASE + '/api/tags');
-      if (!response.ok) throw new Error('Ollama did not respond.');
-      return (await response.json()).models || [];
-    }
-    async function checkLocalAi() {
-      try {
-        const models = await ollamaTags();
-        aiOllamaReady = models.some(model => model.name === AI_MODEL || model.name.startsWith('qwen2.5:0.5b'));
-        if (!aiOllamaReady) showAiDownload('The local AI model is not downloaded yet. You need to download it before using AI.', 'model');
-        else document.getElementById('htmlAiHomeStatus').textContent = 'Local AI is ready.';
-      } catch {
-        aiOllamaReady = false;
-        showAiDownload('You need to install Ollama and download the small local AI model before using this feature.', 'ollama');
-      }
-    }
     function showAiDownload(message, kind) {
-      aiPendingAction = kind;
       document.getElementById('htmlAiDownloadMessage').textContent = message;
-      document.getElementById('htmlAiDownloadStatus').textContent = kind === 'ollama' ? 'Download Ollama first, install it, then return here. The model download is a separate step.' : 'Model: Qwen2.5 0.5B. The model download is under 500 MB.';
-      document.getElementById('htmlAiDownload').textContent = kind === 'ollama' ? 'Download Ollama' : 'Download AI';
+      document.getElementById('htmlAiDownloadStatus').textContent = kind === 'install' ? 'Model: SmolLM2 360M Instruct · about 300 MB for the quantized model.' : 'The model is stored in this browser for later use.';
+      document.getElementById('htmlAiDownload').textContent = 'Download AI';
+      document.getElementById('htmlAiDownload').disabled = aiLoading;
       showAiPanel('htmlAiDownloadPanel');
     }
-    async function pullLocalModel() {
+    function updateAiProgress(info) {
+      const statusEl = document.getElementById('htmlAiDownloadStatus');
+      const bar = document.getElementById('htmlAiDownloadBar');
+      if (!info) return;
+      const file = info.file ? String(info.file).split('/').pop() : 'AI files';
+      if (typeof info.progress === 'number') {
+        const percent = Math.max(0, Math.min(100, Math.round(info.progress)));
+        bar.style.width = percent + '%';
+        statusEl.textContent = 'Downloading ' + file + ' · ' + percent + '%';
+      } else if (info.status === 'done') {
+        statusEl.textContent = 'Downloaded ' + file + '. Preparing AI…';
+      } else if (info.status === 'progress') {
+        statusEl.textContent = 'Downloading ' + file + '…';
+      }
+    }
+    async function loadBrowserAi() {
+      if (aiPipeline) return aiPipeline;
+      if (aiLoading) throw new Error('AI is already loading. Please wait.');
+      aiLoading = true;
       const button = document.getElementById('htmlAiDownload');
       const statusEl = document.getElementById('htmlAiDownloadStatus');
       const bar = document.getElementById('htmlAiDownloadBar');
-      button.disabled = true; statusEl.textContent = 'Downloading Qwen2.5 0.5B…'; bar.style.width='0%';
+      button.disabled = true;
+      bar.style.width = '0%';
+      statusEl.textContent = 'Starting the browser AI…';
       try {
-        const response = await fetch(AI_BASE + '/api/pull', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:AI_MODEL,stream:true})});
-        if (!response.ok || !response.body) throw new Error('Could not start the model download.');
-        const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer='';
-        while (true) {
-          const part = await reader.read(); if (part.done) break;
-          buffer += decoder.decode(part.value,{stream:true});
-          const lines = buffer.split('\n'); buffer = lines.pop();
-          for (const line of lines) if (line.trim()) {
-            const item = JSON.parse(line);
-            if (item.total && item.completed) bar.style.width = Math.round(item.completed / item.total * 100) + '%';
-            if (item.status) statusEl.textContent = item.status + (item.total ? ' · ' + Math.round((item.completed||0)/item.total*100) + '%' : '');
-            if (item.error) throw new Error(item.error);
-          }
+        if (!aiRuntime) {
+          const module = await import(AI_RUNTIME_URL);
+          aiRuntime = module;
+          aiRuntime.env.useBrowserCache = true;
+          aiRuntime.env.allowLocalModels = false;
+          aiRuntime.env.allowRemoteModels = true;
         }
-        aiOllamaReady = true; bar.style.width='100%'; statusEl.textContent='AI downloaded. Ready to use.';
-        setTimeout(() => showAiPanel('htmlAiHome'),900);
-      } catch(error) { statusEl.textContent = (error.message || 'Download failed.') + ' Check that Ollama is running and this site is allowed in OLLAMA_ORIGINS.'; }
-      finally { button.disabled=false; }
+        statusEl.textContent = 'Loading the small AI model. First download can take a few minutes…';
+        aiPipeline = await aiRuntime.pipeline('text-generation', AI_MODEL_ID, {
+          dtype: 'q4',
+          device: 'wasm',
+          progress_callback: updateAiProgress
+        });
+        localStorage.setItem(AI_CACHE_KEY, '1');
+        bar.style.width = '100%';
+        statusEl.textContent = 'AI downloaded and ready. It is saved in this browser.';
+        document.getElementById('htmlAiHomeStatus').textContent = 'Browser AI is ready. It runs locally on this device.';
+        return aiPipeline;
+      } catch (error) {
+        aiPipeline = null;
+        statusEl.textContent = (error && error.message ? error.message : 'AI download failed.') + ' Check your connection, browser storage space and try again.';
+        throw error;
+      } finally {
+        aiLoading = false;
+        button.disabled = false;
+      }
+    }
+    async function checkLocalAi() {
+      if (localStorage.getItem(AI_CACHE_KEY)) {
+        document.getElementById('htmlAiHomeStatus').textContent = 'Browser AI is installed. It will load from browser storage when used.';
+      } else {
+        showAiDownload('Download the AI directly into this browser. No Ollama, EXE or API key is needed.', 'install');
+      }
     }
     async function callLocalAi(prompt, system) {
-      const response = await fetch(AI_BASE + '/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:AI_MODEL,stream:false,messages:[{role:'system',content:system},{role:'user',content:prompt}]})});
-      if (!response.ok) throw new Error('Local AI request failed. Check Ollama is running.');
-      const data = await response.json(); return data.message && data.message.content ? data.message.content : '';
+      const pipe = await loadBrowserAi();
+      const result = await pipe([
+        { role: 'system', content: system },
+        { role: 'user', content: prompt }
+      ], { max_new_tokens: 1800, do_sample: false });
+      const generated = result && result[0] ? result[0].generated_text : '';
+      if (Array.isArray(generated)) {
+        const last = generated[generated.length - 1];
+        return last && last.content ? last.content : '';
+      }
+      if (typeof generated === 'string') return generated;
+      return '';
     }
     function parseAiJson(textValue) {
       const clean = textValue.replace(/^`{3}(?:json)?/i,'').replace(/`{3}$/,'').trim();
@@ -1042,7 +1076,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
     }
     async function buildAiApp(prompt, title, statusEl, button) {
       try {
-        statusEl.textContent='Generating HTML with local AI…';
+        statusEl.textContent='Generating HTML with browser AI…';
         const result=await callLocalAi(prompt,'Create a complete, self-contained HTML app. Return ONLY valid JSON with keys "title" and "html". The html value must contain the full HTML document. No markdown fences. Make the interface polished, responsive and functional. Do not use external APIs or external libraries.');
         const parsed=parseAiJson(result);
         await uploadAiHtml(title || parsed.title || 'AI App',parsed.html,statusEl,button);
@@ -1070,17 +1104,9 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       buildAiApp(prompt,title,statusEl,button);
     };
     document.getElementById('htmlAiCancelDownload').onclick=()=>showAiPanel('htmlAiHome');
-    document.getElementById('htmlAiDownload').onclick=()=>{
-      if(aiPendingAction==='ollama'){
-        const link=document.createElement('a');
-        link.href='https://ollama.com/download/OllamaSetup.exe';
-        link.download='OllamaSetup.exe';
-        link.rel='noopener';
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        document.getElementById('htmlAiDownloadStatus').textContent='OllamaSetup.exe download requested. Check your browser Downloads, install Ollama, open it, then return here and press AI again. The small AI model downloads separately.';
-      } else pullLocalModel();
+    document.getElementById('htmlAiDownload').onclick=async()=>{
+      try { await loadBrowserAi(); showAiPanel('htmlAiHome'); }
+      catch { /* The download panel displays the error and retry button. */ }
     };
 
     document.getElementById('htmlPasteClose').onclick = () => { htmlPasteModal.classList.remove('open'); htmlPasteModal.setAttribute('aria-hidden','true'); };
