@@ -153,14 +153,21 @@ function requireAllowedFolder_(folderId) {
 function requireAllowedFolderOrChild_(folderId) {
   if (!folderId) throw new Error('A folder ID is required.');
   if (ALLOWED_FOLDER_IDS.indexOf(folderId) !== -1) return;
-
   const folder = DriveApp.getFolderById(folderId);
+  if (folderIsAllowed_(folder, {})) return;
+  throw new Error('This folder is outside the configured Ikirumi folders.');
+}
+
+function folderIsAllowed_(folder, seen) {
+  const id = folder.getId();
+  if (ALLOWED_FOLDER_IDS.indexOf(id) !== -1) return true;
+  if (seen[id]) return false;
+  seen[id] = true;
   const parents = folder.getParents();
   while (parents.hasNext()) {
-    const parent = parents.next();
-    if (ALLOWED_FOLDER_IDS.indexOf(parent.getId()) !== -1) return;
+    if (folderIsAllowed_(parents.next(), seen)) return true;
   }
-  throw new Error('This folder is outside the configured Ikirumi folders.');
+  return false;
 }
 
 function fileInfo_(file) {
