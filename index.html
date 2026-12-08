@@ -322,7 +322,7 @@
       <section id="htmlAppsPanel" style="display:none">
         <div class="html-toolbar">
           <div><h2>HTML apps</h2><p id="htmlStatus">Looking for HTML files in Google Drive…</p></div>
-          <div class="html-toolbar-actions"><button id="htmlRefresh" type="button">Refresh</button><button id="htmlInfoButton" type="button">Info</button><div class="html-add-wrap"><button id="htmlAddButton" type="button" aria-label="Add HTML app">＋</button><div id="htmlAddMenu" class="html-add-menu" hidden><button id="htmlPasteChoice" type="button">Paste text</button></div></div></div>
+          <div class="html-toolbar-actions"><button id="openHtmlFolder" type="button">Open Html folder</button><button id="htmlRefresh" type="button">Refresh</button><button id="htmlInfoButton" type="button">Info</button><div class="html-add-wrap"><button id="htmlAddButton" type="button" aria-label="Add HTML app">＋</button><div id="htmlAddMenu" class="html-add-menu" hidden><button id="htmlPasteChoice" type="button">Paste text</button></div></div></div>
         </div>
         <div id="htmlAppGrid" class="html-app-grid"></div>
       </section>
@@ -924,6 +924,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       }
     };
 
+    document.getElementById('openHtmlFolder').onclick = () => window.open('https://drive.google.com/drive/folders/' + encodeURIComponent(HTML_FOLDER_ID), '_blank', 'noopener');
     document.getElementById('htmlRefresh').onclick = loadHtmlApps;
     document.getElementById('htmlInfoButton').onclick = showHtmlInfo;
     document.getElementById('htmlInfoClose').onclick = () => { htmlInfoModal.classList.remove('open'); htmlInfoModal.setAttribute('aria-hidden','true'); };
