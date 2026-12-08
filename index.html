@@ -1071,8 +1071,16 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
     };
     document.getElementById('htmlAiCancelDownload').onclick=()=>showAiPanel('htmlAiHome');
     document.getElementById('htmlAiDownload').onclick=()=>{
-      if(aiPendingAction==='ollama'){window.open('https://ollama.com/download','_blank','noopener');document.getElementById('htmlAiDownloadStatus').textContent='Install Ollama, start it, then reopen AI. The model will be downloaded from here.';}
-      else pullLocalModel();
+      if(aiPendingAction==='ollama'){
+        const link=document.createElement('a');
+        link.href='https://ollama.com/download/OllamaSetup.exe';
+        link.download='OllamaSetup.exe';
+        link.rel='noopener';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        document.getElementById('htmlAiDownloadStatus').textContent='OllamaSetup.exe download requested. Check your browser Downloads, install Ollama, open it, then return here and press AI again. The small AI model downloads separately.';
+      } else pullLocalModel();
     };
 
     document.getElementById('htmlPasteClose').onclick = () => { htmlPasteModal.classList.remove('open'); htmlPasteModal.setAttribute('aria-hidden','true'); };
