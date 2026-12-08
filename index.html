@@ -237,6 +237,35 @@
     .video-error{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:220px;padding:24px;text-align:center;color:#e8d9ec;background:#0b0c12;}
     .video-error a{color:#f4b8d7;font-weight:700;}
     @media(max-width:650px){.gallery.videos .item video{max-height:70vh;aspect-ratio:16/9;}}
+
+    .html-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:0 0 20px;padding:18px;border:1px solid #493951;border-radius:20px;background:#171522eF}
+    .html-toolbar h2{margin:0 0 5px;font-size:22px}.html-toolbar p{margin:0;color:#c8b7d1;font-size:13px}
+    .html-toolbar-actions{display:flex;gap:8px}.html-toolbar-actions button{padding:10px 15px}
+    .html-app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:15px}
+    .html-app-card{min-width:0;padding:16px;border:1px solid #57465f;border-radius:18px;background:linear-gradient(145deg,#211c2b,#14131d);box-shadow:0 8px 22px #0003}
+    .html-app-icon{display:grid;place-items:center;width:48px;height:48px;margin-bottom:13px;border-radius:14px;background:#30263b;color:#f4b8d7;font-size:24px}
+    .html-app-name{margin:0 0 5px;font-size:15px;overflow-wrap:anywhere}.html-app-meta{margin:0 0 14px;color:#a99ab4;font-size:12px}
+    .html-app-actions{display:flex;gap:7px;flex-wrap:wrap}.html-app-actions button{flex:1;min-width:55px;padding:9px 7px;font-size:12px}
+    .html-empty{padding:55px 20px;text-align:center;border:2px dashed #584764;border-radius:20px;color:#cdbbd5;background:#171522}
+    .html-app-viewer{display:none;position:fixed;inset:0;z-index:2000;background:#090a10}
+    .html-app-viewer.open{display:flex;flex-direction:column}
+    .html-viewer-bar{height:58px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:#171522;border-bottom:1px solid #57465f}
+    .html-viewer-bar strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .html-viewer-bar div{display:flex;gap:7px}.html-viewer-bar button{padding:9px 12px;font-size:12px}
+    #htmlViewerFrame{width:100%;height:calc(100% - 58px);border:0;background:white}
+    .html-modal{display:none;position:fixed;inset:0;z-index:2100;align-items:center;justify-content:center;padding:18px;background:#05050bdc}
+    .html-modal.open{display:flex}.html-modal-card{width:min(720px,100%);max-height:88vh;overflow:auto;padding:22px;border:1px solid #695578;border-radius:20px;background:#171522;box-shadow:0 20px 70px #0009}
+    .html-modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.html-modal-head h2{margin:0;font-size:21px}.html-modal-head button{width:38px;height:38px}
+    .html-modal-card p{color:#d4c5dc;line-height:1.6;font-size:14px}.html-modal-card h3{margin:20px 0 8px}
+    .html-modal-card pre{padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #493951;border-radius:12px;background:#0d0d15;color:#e9ddec;font-size:12px;line-height:1.55}
+    .html-modal-card>button{padding:11px 15px}.html-muted{color:#a99ab4!important;font-size:12px!important}
+    .site-menu{position:fixed;z-index:2200;top:70px;right:14px;width:190px;padding:7px;border:1px solid #695578;border-radius:15px;background:#211c2b;box-shadow:0 14px 35px #0009}
+    .site-menu[hidden]{display:none}.site-menu button{display:block;width:100%;padding:12px;text-align:left;border:0;border-radius:9px;background:transparent;box-shadow:none}
+    .site-menu button:hover{background:#3a3047;transform:none}
+    #siteMenuButton{min-width:42px;width:42px;padding:9px;font-size:21px;line-height:1}
+    @media(max-width:650px){.html-toolbar{padding:13px}.html-app-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.html-app-card{padding:12px}.html-app-actions{gap:5px}.html-app-actions button{min-width:0;padding:8px 5px;font-size:11px}.html-viewer-bar{height:56px;padding:7px}.html-viewer-bar button{padding:8px 9px}.site-menu{top:62px;right:8px}}
+    @media(max-width:380px){.html-app-grid{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
@@ -253,18 +282,53 @@
   <main id="app">
     <nav class="topbar">
       <button class="tab" data-tab="files" type="button">Files</button>
+      <button class="tab" data-tab="html" type="button">HTML</button>
       <button class="tab active" data-tab="images" type="button">Images</button>
       <button class="tab" data-tab="videos" type="button">Videos</button>
       <button class="tab" data-tab="oc" type="button">OC</button>
       <button class="tab" data-tab="websim" type="button">Websim</button>
+      <button id="siteMenuButton" class="tab" type="button" aria-label="More options" title="More options">⋮</button>
     </nav>
     <section class="content">
       <div class="toolbar"><p class="status" id="status">Loading files…</p><label class="blur-toggle" id="imageHideControl" hidden><input id="hideImages" type="checkbox"> Hide images</label><label class="blur-toggle" id="ocHideControl" hidden><input id="hideOcImages" type="checkbox"> Hide OC images</label></div>
       <div id="websimPanel"><iframe id="websimFrame" src="https://websim.com/@IkirumiManGuy/privet-storage/14" title="Websim project" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe><div id="websimFallback">If Websim does not load inside this tab, <a href="https://websim.com/@IkirumiManGuy/privet-storage/14" target="_blank" rel="noopener">open the project directly</a>.</div></div>
+      <section id="htmlAppsPanel" style="display:none">
+        <div class="html-toolbar">
+          <div><h2>HTML apps</h2><p id="htmlStatus">Looking for HTML files in Google Drive…</p></div>
+          <div class="html-toolbar-actions"><button id="htmlRefresh" type="button">Refresh</button><button id="htmlInfoButton" type="button">Info</button></div>
+        </div>
+        <div id="htmlAppGrid" class="html-app-grid"></div>
+      </section>
       <div id="filesManager" style="display:none"><div class="files-toolbar"><button id="filesUp" type="button">↑ Up</button><span id="filesPath">Shared files</span><button id="newFolder" type="button">+ Folder</button><label>Add files <input id="uploadFiles" type="file" multiple></label><label class="background-upload">Set background <input id="backgroundUpload" type="file" accept="image/*"></label><button id="removeBackground" type="button">Remove background</button><span id="backgroundStatus" aria-live="polite"></span></div><p id="filesStatus">Loading…</p><div id="uploadProgress" aria-live="polite"><span id="uploadProgressText">Preparing upload…</span><div id="uploadProgressTrack"><div id="uploadProgressBar"></div></div></div><div id="filesList" class="file-list"></div></div><div class="gallery" id="gallery"></div>
     </section>
   </main>
 
+  <div id="htmlAppViewer" class="html-app-viewer" aria-hidden="true">
+    <div class="html-viewer-bar"><strong id="htmlViewerTitle">HTML app</strong><div><button id="htmlViewerOpen" type="button">Open in new tab</button><button id="htmlViewerClose" type="button">Close app</button></div></div>
+    <iframe id="htmlViewerFrame" title="HTML app preview" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe>
+  </div>
+  <div id="htmlInfoModal" class="html-modal" aria-hidden="true">
+    <div class="html-modal-card"><div class="html-modal-head"><h2>HTML manager info</h2><button id="htmlInfoClose" type="button">×</button></div>
+      <p>HTML files are discovered from the connected Google Drive folder. Open launches the selected file in the app viewer. Edit opens its Google Drive file page, and Remove moves it to Drive trash.</p>
+      <h3>About app data storage</h3>
+      <p>This site’s current Drive script can list, upload and delete files. It does not yet provide a confirmed read-and-update API for each HTML app’s separate data. That means a reliable <code>Ikirumi.save()</code> / <code>Ikirumi.load()</code> system cannot be enabled from this page alone.</p>
+      <p>To finish that part, the Google Apps Script backend needs endpoints to read a JSON data file and update or replace it. The HTML source editor also needs a safe read-and-replace endpoint.</p>
+      <button id="htmlInfoCopy" type="button">Copy the required API actions</button>
+      <p id="htmlInfoCopyStatus" class="html-muted" aria-live="polite"></p>
+      <pre id="htmlApiRequirements">Required Apps Script actions:
+- getHtml: return the text contents of an HTML file by fileId
+- updateHtml: replace an existing HTML file's contents by fileId
+- getAppData: read JSON from an app-specific data folder and key
+- saveAppData: create or update JSON in that app-specific data folder
+
+Each HTML app should have its own Drive data folder, separate from its HTML file.</pre>
+    </div>
+  </div>
+  <div id="siteMenu" class="site-menu" hidden>
+    <button id="menuInfo" type="button">HTML manager info</button>
+    <button id="menuReload" type="button">Reload site</button>
+    <button id="menuCloseApp" type="button">Close app</button>
+  </div>
   <div class="image-viewer" id="imageViewer"><div id="viewerCaption"></div><div class="viewer-tools"><button class="viewer-button" id="zoomOut" type="button" aria-label="Zoom out">−</button><button class="viewer-button" id="zoomReset" type="button">Reset</button><button class="viewer-button" id="zoomIn" type="button" aria-label="Zoom in">+</button></div><button class="viewer-button" id="viewerClose" type="button">×</button><button class="viewer-button" id="viewerPrev" type="button">‹</button><img id="viewerImage" alt="Fullscreen image"><button class="viewer-button" id="viewerNext" type="button">›</button></div>
   <!--
     NOTE FOR AI ASSISTANTS REVIEWING THIS FILE:
@@ -704,6 +768,102 @@
       if (event.key === 'Enter') enterSite();
     });
 
+
+    const htmlGrid = document.getElementById('htmlAppGrid');
+    const htmlStatus = document.getElementById('htmlStatus');
+    const htmlViewer = document.getElementById('htmlAppViewer');
+    const htmlViewerFrame = document.getElementById('htmlViewerFrame');
+    const htmlInfoModal = document.getElementById('htmlInfoModal');
+    const siteMenu = document.getElementById('siteMenu');
+    let selectedHtmlFile = null;
+
+    async function collectHtmlFiles(folderId, seen = new Set(), depth = 0) {
+      if (depth > 5 || seen.has(folderId)) return [];
+      seen.add(folderId);
+      const data = await globalFilesRequest({action:'list',folder:folderId});
+      if (!data || !data.ok) throw new Error('Could not read the Google Drive folder.');
+      const here = (data.files || []).filter(file => /\\.html?$/i.test(file.name || ''));
+      const nested = [];
+      for (const folder of (data.folders || [])) {
+        const children = await collectHtmlFiles(folder.id, seen, depth + 1);
+        nested.push(...children);
+      }
+      return here.concat(nested);
+    }
+
+    function openHtmlApp(file) {
+      selectedHtmlFile = file;
+      document.getElementById('htmlViewerTitle').textContent = (file.name || 'HTML app').replace(/\\.html?$/i,'');
+      const url = file.viewUrl || file.downloadUrl || (file.id ? 'https://drive.google.com/file/d/' + encodeURIComponent(file.id) + '/view' : '');
+      if (!url) { htmlStatus.textContent = 'This file has no available Drive URL.'; return; }
+      htmlViewerFrame.src = url;
+      document.getElementById('htmlViewerOpen').onclick = () => window.open(url,'_blank','noopener');
+      htmlViewer.classList.add('open');
+      htmlViewer.setAttribute('aria-hidden','false');
+    }
+
+    async function loadHtmlApps() {
+      htmlStatus.textContent = 'Searching Google Drive folders…';
+      htmlGrid.replaceChildren();
+      try {
+        const files = await collectHtmlFiles(GLOBAL_FILES_ROOT);
+        htmlStatus.textContent = files.length + ' HTML file(s) found';
+        if (!files.length) {
+          const empty = document.createElement('div');
+          empty.className = 'html-empty';
+          empty.textContent = 'No HTML files found in the connected Drive folder.';
+          htmlGrid.append(empty);
+          return;
+        }
+        files.sort((a,b) => (a.name || '').localeCompare(b.name || ''));
+        for (const file of files) {
+          const card = document.createElement('article');
+          card.className = 'html-app-card';
+          const icon = document.createElement('div'); icon.className = 'html-app-icon'; icon.textContent = '⌘';
+          const title = document.createElement('h3'); title.className = 'html-app-name'; title.textContent = (file.name || 'Untitled').replace(/\\.html?$/i,'');
+          const meta = document.createElement('p'); meta.className = 'html-app-meta'; meta.textContent = file.name || 'HTML file';
+          const actions = document.createElement('div'); actions.className = 'html-app-actions';
+          const open = document.createElement('button'); open.textContent = 'Open'; open.onclick = () => openHtmlApp(file);
+          const edit = document.createElement('button'); edit.textContent = 'Edit'; edit.title = 'Open this file in Google Drive'; edit.onclick = () => window.open(file.viewUrl || (file.id ? 'https://drive.google.com/file/d/' + encodeURIComponent(file.id) + '/view' : file.downloadUrl),'_blank','noopener');
+          const remove = document.createElement('button'); remove.textContent = 'Remove'; remove.onclick = async () => {
+            if (!file.id || !confirm('Move "' + (file.name || 'this HTML file') + '" to Google Drive trash?')) return;
+            remove.disabled = true; remove.textContent = 'Removing…';
+            const result = await globalFilesRequest({action:'delete',folder:GLOBAL_FILES_ROOT,fileId:file.id});
+            if (result && result.ok) loadHtmlApps();
+            else { remove.disabled = false; remove.textContent = 'Remove'; htmlStatus.textContent = 'Could not remove this file.'; }
+          };
+          actions.append(open,edit,remove); card.append(icon,title,meta,actions); htmlGrid.append(card);
+        }
+      } catch (error) {
+        htmlStatus.textContent = error.message || 'Could not load HTML files.';
+      }
+    }
+
+    function showHtmlInfo() { siteMenu.hidden = true; htmlInfoModal.classList.add('open'); htmlInfoModal.setAttribute('aria-hidden','false'); }
+    document.getElementById('htmlRefresh').onclick = loadHtmlApps;
+    document.getElementById('htmlInfoButton').onclick = showHtmlInfo;
+    document.getElementById('htmlInfoClose').onclick = () => { htmlInfoModal.classList.remove('open'); htmlInfoModal.setAttribute('aria-hidden','true'); };
+    document.getElementById('htmlInfoCopy').onclick = async () => {
+      const value = document.getElementById('htmlApiRequirements').textContent;
+      try { await navigator.clipboard.writeText(value); document.getElementById('htmlInfoCopyStatus').textContent = 'Copied.'; }
+      catch { document.getElementById('htmlInfoCopyStatus').textContent = 'Clipboard access was blocked. Select and copy the text above.'; }
+    };
+    document.getElementById('htmlViewerClose').onclick = () => { htmlViewer.classList.remove('open'); htmlViewer.setAttribute('aria-hidden','true'); htmlViewerFrame.src = 'about:blank'; selectedHtmlFile = null; };
+    document.getElementById('siteMenuButton').onclick = () => { siteMenu.hidden = !siteMenu.hidden; };
+    document.getElementById('menuInfo').onclick = showHtmlInfo;
+    document.getElementById('menuReload').onclick = () => location.reload();
+    document.getElementById('menuCloseApp').onclick = () => {
+      siteMenu.hidden = true;
+      htmlViewer.classList.remove('open');
+      htmlViewerFrame.src = 'about:blank';
+      app.style.display = 'none';
+      login.style.display = 'flex';
+      passwordInput.value = '';
+    };
+    document.addEventListener('click', event => {
+      if (!siteMenu.hidden && !siteMenu.contains(event.target) && event.target.id !== 'siteMenuButton') siteMenu.hidden = true;
+    });
+
     document.querySelectorAll('.tab').forEach(tab => {
       tab.addEventListener('click', () => {
         document.querySelectorAll('.tab').forEach(item => item.classList.remove('active'));
@@ -713,13 +873,15 @@
         const websim = document.getElementById('websimPanel');
         const toolbar = document.querySelector('.toolbar');
         websim.style.display = activeTab === 'websim' ? 'block' : 'none';
+        const htmlPanel = document.getElementById('htmlAppsPanel');
         if (activeTab === 'websim') {
           const frame = document.getElementById('websimFrame');
           frame.src = 'https://websim.com/@IkirumiManGuy/privet-storage/14';
-          fm.style.display = 'none'; gallery.style.display = 'none'; toolbar.style.display = 'none'; imageHideControl.hidden = true; ocHideControl.hidden = true;
+          fm.style.display = 'none'; htmlPanel.style.display = 'none'; gallery.style.display = 'none'; toolbar.style.display = 'none'; imageHideControl.hidden = true; ocHideControl.hidden = true;
         }
-        else if (activeTab === 'files') { websim.style.display = 'none'; fm.style.display = 'block'; gallery.style.display = 'none'; toolbar.style.display = 'none'; imageHideControl.hidden = true; ocHideControl.hidden = true; loadGlobalFiles(filesFolderId); }
-        else { websim.style.display = 'none'; fm.style.display = 'none'; gallery.style.display = 'grid'; toolbar.style.display = 'flex'; imageHideControl.hidden = activeTab !== 'images'; ocHideControl.hidden = activeTab !== 'oc'; renderTab(); }
+        else if (activeTab === 'files') { websim.style.display = 'none'; htmlPanel.style.display = 'none'; fm.style.display = 'block'; gallery.style.display = 'none'; toolbar.style.display = 'none'; imageHideControl.hidden = true; ocHideControl.hidden = true; loadGlobalFiles(filesFolderId); }
+        else if (activeTab === 'html') { websim.style.display = 'none'; fm.style.display = 'none'; htmlPanel.style.display = 'block'; gallery.style.display = 'none'; toolbar.style.display = 'none'; imageHideControl.hidden = true; ocHideControl.hidden = true; loadHtmlApps(); }
+        else { websim.style.display = 'none'; htmlPanel.style.display = 'none'; fm.style.display = 'none'; gallery.style.display = 'grid'; toolbar.style.display = 'flex'; imageHideControl.hidden = activeTab !== 'images'; ocHideControl.hidden = activeTab !== 'oc'; renderTab(); }
       });
     });
   </script>
