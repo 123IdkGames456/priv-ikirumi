@@ -309,7 +309,7 @@
   <main id="app">
     <nav class="topbar">
       <button class="tab" data-tab="files" type="button">Files</button>
-      <button class="tab" data-tab="html" type="button">HTML</button>
+      <button class="tab" data-tab="html" type="button">Html</button>
       <button class="tab active" data-tab="images" type="button">Images</button>
       <button class="tab" data-tab="videos" type="button">Videos</button>
       <button class="tab" data-tab="oc" type="button">OC</button>
@@ -913,7 +913,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         });
         if (!base64) throw new Error('Could not prepare HTML.');
         const body = new URLSearchParams();
-        body.set('file',base64); body.set('filename',filename); body.set('mimeType','text/html'); body.set('folder',GLOBAL_FILES_ROOT);
+        body.set('file',base64); body.set('filename',filename); body.set('mimeType','text/html'); body.set('folder',HTML_FOLDER_ID);
         await fetch(GLOBAL_FILES_API,{method:'POST',mode:'no-cors',body});
         status.textContent = 'Upload request sent. Google Drive may take a moment to show the file.';
         setTimeout(() => { loadHtmlApps(); },2500);
