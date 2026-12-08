@@ -332,7 +332,7 @@
 
   <div id="htmlAppViewer" class="html-app-viewer" aria-hidden="true">
     <div class="html-viewer-bar"><strong id="htmlViewerTitle">HTML app</strong><div><button id="htmlViewerOpen" type="button">Open in new tab</button><button id="htmlViewerClose" type="button">Close app</button></div></div>
-    <iframe id="htmlViewerFrame" title="HTML app preview" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe>
+    <iframe id="htmlViewerFrame" title="HTML app preview" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe>
   </div>
   <div id="htmlPasteModal" class="html-modal" aria-hidden="true">
     <div class="html-modal-card html-paste-card">
@@ -830,15 +830,30 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       return here.concat(nested);
     }
 
-    function openHtmlApp(file) {
+    let htmlAppObjectUrl = null;
+
+    async function openHtmlApp(file) {
+      if (!file || !file.id) return;
       selectedHtmlFile = file;
-      document.getElementById('htmlViewerTitle').textContent = (file.name || 'HTML app').replace(/\.html?$/i,'');
-      const url = file.viewUrl || file.downloadUrl || (file.id ? 'https://drive.google.com/file/d/' + encodeURIComponent(file.id) + '/view' : '');
-      if (!url) { htmlStatus.textContent = 'This file has no available Drive URL.'; return; }
-      htmlViewerFrame.src = url;
-      document.getElementById('htmlViewerOpen').onclick = () => window.open(url,'_blank','noopener');
-      htmlViewer.classList.add('open');
-      htmlViewer.setAttribute('aria-hidden','false');
+      htmlStatus.textContent = 'Loading ' + (file.name || 'HTML app') + '…';
+      try {
+        const result = await globalFilesRequest({action:'getFile',fileId:file.id});
+        if (!result || !result.ok || !result.file || typeof result.file.content !== 'string') {
+          throw new Error(result && result.error ? result.error : 'Could not read the HTML file from Google Drive.');
+        }
+        const content = result.file.content;
+        document.getElementById('htmlViewerTitle').textContent = (file.name || 'HTML app').replace(/\.html?$/i,'');
+        htmlViewerFrame.removeAttribute('src');
+        htmlViewerFrame.srcdoc = content;
+        if (htmlAppObjectUrl) URL.revokeObjectURL(htmlAppObjectUrl);
+        htmlAppObjectUrl = URL.createObjectURL(new Blob([content], {type:'text/html;charset=utf-8'}));
+        document.getElementById('htmlViewerOpen').onclick = () => window.open(htmlAppObjectUrl,'_blank','noopener');
+        htmlViewer.classList.add('open');
+        htmlViewer.setAttribute('aria-hidden','false');
+        htmlStatus.textContent = 'Opened ' + (file.name || 'HTML app') + ' directly on this site.';
+      } catch (error) {
+        htmlStatus.textContent = error.message || 'Could not open this HTML app.';
+      }
     }
 
     async function loadHtmlApps() {
