@@ -24,6 +24,8 @@ function doGet(e) {
   try {
     if (action === 'list') {
       result = listFolder_(String(p.folder || ALLOWED_FOLDER_IDS[0]));
+    } else if (action === 'getFile') {
+      result = getHtmlFile_(String(p.fileId || ''));
     } else if (action === 'createFolder') {
       result = createFolder_(String(p.folder || ''), String(p.name || ''));
     } else if (action === 'delete') {
@@ -94,6 +96,38 @@ function listFolder_(folderId) {
     files: files,
     folders: folders,
     path: [{ id: folder.getId(), name: folder.getName() }]
+  };
+}
+
+function getHtmlFile_(fileId) {
+  if (!fileId) throw new Error('A file ID is required.');
+  const file = DriveApp.getFileById(fileId);
+  const parents = file.getParents();
+  let allowed = false;
+  while (parents.hasNext()) {
+    const parent = parents.next();
+    const parentId = parent.getId();
+    if (ALLOWED_FOLDER_IDS.indexOf(parentId) !== -1) {
+      allowed = true;
+      break;
+    }
+    try {
+      requireAllowedFolderOrChild_(parentId);
+      allowed = true;
+      break;
+    } catch (ignored) {}
+  }
+  if (!allowed) throw new Error('This file is outside the configured Ikirumi folders.');
+  if (!/\.html?$/i.test(file.getName())) throw new Error('Only HTML files can be opened here.');
+  if (file.getSize() > 10 * 1024 * 1024) throw new Error('HTML file is too large (10 MB maximum).');
+  return {
+    ok: true,
+    file: {
+      id: file.getId(),
+      name: file.getName(),
+      mimeType: file.getMimeType(),
+      content: file.getBlob().getDataAsString('UTF-8')
+    }
   };
 }
 
