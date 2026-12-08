@@ -283,6 +283,12 @@
     .ai-status{min-height:22px;color:#d8c8e1;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
     .ai-progress{height:7px;border-radius:99px;background:#383044;overflow:hidden;margin:10px 0}.ai-progress>div{height:100%;width:0;background:linear-gradient(90deg,#f0b6d5,#c4b4f4);transition:width .2s}
     .ai-idea-card{padding:16px;border:1px solid #574460;border-radius:15px;background:#100f19;margin:14px 0}.ai-idea-card h3{margin:0 0 8px}.ai-idea-card p{margin:0}
+    .ai-task-progress{margin:14px 0;padding:12px 14px;border:1px solid #574460;border-radius:14px;background:#171421}
+    .ai-task-progress-head{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#eadcf0;font-size:13px}
+    .ai-task-progress-head strong{color:#f3b8d6;font-variant-numeric:tabular-nums}
+    .ai-understanding-details{margin-top:10px!important;color:#cbbbd5;white-space:pre-wrap;line-height:1.6}
+    #htmlAiConfirmPanel{margin-top:16px}
+
     .ai-modal-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:14px}
     .ai-modal-actions button{padding:10px 14px}.ai-secondary{background:#211c2b!important}
     @media(max-width:520px){.ai-choice-grid{grid-template-columns:1fr}.ai-choice-card{min-height:unset}}
@@ -357,8 +363,26 @@
         <input id="htmlAiCustomTitle" class="html-paste-title" type="text" maxlength="100" placeholder="My app">
         <label class="html-field-label" for="htmlAiPrompt">What should the app do?</label>
         <textarea id="htmlAiPrompt" class="ai-prompt" placeholder="Describe the app, its design, buttons and features…"></textarea>
-        <p class="ai-status" id="htmlAiCustomStatus"></p>
-        <div class="ai-modal-actions"><button class="ai-secondary" id="htmlAiBackCustom" type="button">Back</button><button id="htmlAiBuildCustom" type="button">Create app</button></div>
+        <p class="ai-status" id="htmlAiCustomStatus" aria-live="polite"></p>
+        <div class="ai-task-progress" id="htmlAiCustomProgress" hidden>
+          <div class="ai-task-progress-head"><span id="htmlAiCustomTask">Waiting…</span><strong id="htmlAiCustomPercent">0%</strong></div>
+          <div class="ai-progress"><div id="htmlAiCustomBar"></div></div>
+        </div>
+        <div class="ai-idea-card" id="htmlAiConfirmPanel" hidden>
+          <h3>Is this what you mean?</h3>
+          <p id="htmlAiUnderstanding"></p>
+          <p id="htmlAiUnderstandingDetails" class="ai-understanding-details"></p>
+          <div class="ai-modal-actions">
+            <button class="ai-secondary" id="htmlAiNotCorrect" type="button">Not quite</button>
+            <button id="htmlAiCorrect" type="button">Correct — build it</button>
+          </div>
+          <div id="htmlAiCorrectionPanel" hidden>
+            <label class="html-field-label" for="htmlAiCorrection">What should I change?</label>
+            <textarea id="htmlAiCorrection" class="ai-prompt" placeholder="Explain what I misunderstood…"></textarea>
+            <div class="ai-modal-actions"><button id="htmlAiUpdateUnderstanding" type="button">Update description</button></div>
+          </div>
+        </div>
+        <div class="ai-modal-actions"><button class="ai-secondary" id="htmlAiBackCustom" type="button">Back</button><button id="htmlAiBuildCustom" type="button">Check my description</button></div>
       </div>
       <div id="htmlAiIdeasPanel" hidden>
         <p id="htmlAiIdeaCounter">Preparing ideas…</p>
@@ -1011,12 +1035,22 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         showAiDownload('Download the AI directly into this browser. No Ollama, EXE or API key is needed.', 'install');
       }
     }
-    async function callLocalAi(prompt, system) {
+    async function callLocalAi(prompt, system, onProgress, maxTokens) {
       const pipe = await loadBrowserAi();
+      const limit = maxTokens || 1800;
+      let generatedSteps = 0;
       const result = await pipe([
         { role: 'system', content: system },
         { role: 'user', content: prompt }
-      ], { max_new_tokens: 1800, do_sample: false });
+      ], {
+        max_new_tokens: limit,
+        do_sample: false,
+        callback_function: () => {
+          generatedSteps++;
+          if (onProgress) onProgress(Math.min(96, Math.round(generatedSteps / limit * 100)));
+        }
+      });
+      if (onProgress) onProgress(100);
       const generated = result && result[0] ? result[0].generated_text : '';
       if (Array.isArray(generated)) {
         const last = generated[generated.length - 1];
@@ -1074,13 +1108,73 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       document.getElementById('htmlAiNextIdea').disabled=aiIdeaIndex===aiIdeas.length-1;
       document.getElementById('htmlAiIdeasStatus').textContent='Only one idea is shown at a time. Choose Make this app to generate it.';
     }
+    function setCustomProgress(task, percent) {
+      const panel = document.getElementById('htmlAiCustomProgress');
+      panel.hidden = false;
+      document.getElementById('htmlAiCustomTask').textContent = task;
+      document.getElementById('htmlAiCustomPercent').textContent = Math.max(0, Math.min(100, percent)) + '%';
+      document.getElementById('htmlAiCustomBar').style.width = Math.max(0, Math.min(100, percent)) + '%';
+    }
+    async function understandCustomRequest(prompt, title, statusEl, button, correction) {
+      const confirmPanel = document.getElementById('htmlAiConfirmPanel');
+      const correctionPanel = document.getElementById('htmlAiCorrectionPanel');
+      confirmPanel.hidden = true;
+      correctionPanel.hidden = true;
+      button.disabled = true;
+      button.textContent = 'Understanding…';
+      statusEl.textContent = 'AI is reading your description and figuring out what you mean.';
+      setCustomProgress('Understanding your description…', 0);
+      try {
+        const fullPrompt = prompt + (correction ? '\n\nUser correction: ' + correction : '');
+        const result = await callLocalAi(
+          'Understand this app request. Do NOT write code. Explain the intended app in plain, simple language. Return ONLY JSON: {"summary":"A clear description of what the user wants","features":["feature 1","feature 2"],"design":"A short description of the requested visual style","title":"A suitable short app title"}. Request: ' + fullPrompt,
+          'You are a careful requirements assistant. Do not invent features the user did not ask for. If something is unclear, say so briefly in the summary and avoid guessing. Return valid JSON only.',
+          percent => setCustomProgress('Understanding your description…', percent),
+          350
+        );
+        const parsed = parseAiJson(result);
+        const summary = String(parsed.summary || '').trim();
+        if (!summary) throw new Error('The AI could not understand the description. Try explaining it another way.');
+        document.getElementById('htmlAiUnderstanding').textContent = summary;
+        const features = Array.isArray(parsed.features) ? parsed.features.map(x => '• ' + String(x)).join('\n') : '';
+        const design = parsed.design ? '\n\nDesign: ' + parsed.design : '';
+        document.getElementById('htmlAiUnderstandingDetails').textContent = (features ? 'It should include:\n' + features : '') + design;
+        document.getElementById('htmlAiCustomTitle').dataset.aiSuggestedTitle = String(parsed.title || '');
+        confirmPanel.hidden = false;
+        correctionPanel.hidden = true;
+        statusEl.textContent = 'Check the description. The AI will only build the app after you confirm.';
+        setCustomProgress('Description ready — waiting for your confirmation.', 100);
+        window.ikirumiPendingAiRequest = { prompt: fullPrompt, title: title || parsed.title || 'AI App', summary, features: Array.isArray(parsed.features) ? parsed.features : [], design: parsed.design || '' };
+      } catch(error) {
+        statusEl.textContent = error.message || 'Could not understand the description.';
+        setCustomProgress('Could not finish understanding.', 0);
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Check my description';
+      }
+    }
     async function buildAiApp(prompt, title, statusEl, button) {
       try {
-        statusEl.textContent='Generating HTML with browser AI…';
-        const result=await callLocalAi(prompt,'Create a complete, self-contained HTML app. Return ONLY valid JSON with keys "title" and "html". The html value must contain the full HTML document. No markdown fences. Make the interface polished, responsive and functional. Do not use external APIs or external libraries.');
-        const parsed=parseAiJson(result);
-        await uploadAiHtml(title || parsed.title || 'AI App',parsed.html,statusEl,button);
-      } catch(error) { statusEl.textContent=error.message||'Could not generate the app.'; button.disabled=false; button.textContent='Create app'; }
+        button.disabled = true;
+        button.textContent = 'Building…';
+        statusEl.textContent = 'AI is creating the app from the description you approved.';
+        setCustomProgress('Writing the HTML app…', 0);
+        const result = await callLocalAi(
+          'Build this HTML app from the user-approved requirements.\n' + prompt + '\nReturn ONLY valid JSON with keys "title" and "html". The html value must contain the full HTML document. No markdown fences. Make the interface polished, responsive and functional. Do not use external APIs or external libraries.',
+          'Create a complete, self-contained HTML app. Follow the approved requirements closely. Do not add unrelated features. Return valid JSON only.',
+          percent => setCustomProgress('Writing the HTML app…', percent),
+          1800
+        );
+        const parsed = parseAiJson(result);
+        setCustomProgress('Preparing the app file…', 97);
+        statusEl.textContent = 'AI finished the app. Preparing it to save…';
+        await uploadAiHtml(title || parsed.title || 'AI App', parsed.html, statusEl, button);
+        setCustomProgress('Save request sent. Check your HTML apps list.', 100);
+      } catch(error) {
+        statusEl.textContent = error.message || 'Could not generate the app.';
+        button.disabled = false;
+        button.textContent = 'Create app';
+      }
     }
 
     document.getElementById('htmlAiChoice').onclick=()=>{htmlAddMenu.hidden=true;openAiModal();};
@@ -1101,7 +1195,33 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       const prompt=document.getElementById('htmlAiPrompt').value.trim();
       const statusEl=document.getElementById('htmlAiCustomStatus');const button=document.getElementById('htmlAiBuildCustom');
       if(!prompt){statusEl.textContent='Describe what you want the app to do first.';return;}
-      buildAiApp(prompt,title,statusEl,button);
+      document.getElementById('htmlAiConfirmPanel').hidden=true;
+      understandCustomRequest(prompt,title,statusEl,button,'');
+    };
+    document.getElementById('htmlAiNotCorrect').onclick=()=>{
+      document.getElementById('htmlAiCorrectionPanel').hidden=false;
+      document.getElementById('htmlAiCorrection').focus();
+      document.getElementById('htmlAiCustomStatus').textContent='Tell the AI what it misunderstood, then update the description.';
+    };
+    document.getElementById('htmlAiUpdateUnderstanding').onclick=()=>{
+      const correction=document.getElementById('htmlAiCorrection').value.trim();
+      if(!correction){document.getElementById('htmlAiCustomStatus').textContent='Write what should be changed first.';return;}
+      const title=document.getElementById('htmlAiCustomTitle').value.trim();
+      const prompt=document.getElementById('htmlAiPrompt').value.trim();
+      understandCustomRequest(prompt,title,document.getElementById('htmlAiCustomStatus'),document.getElementById('htmlAiBuildCustom'),correction);
+    };
+    document.getElementById('htmlAiCorrect').onclick=()=>{
+      const request=window.ikirumiPendingAiRequest;
+      if(!request)return;
+      const statusEl=document.getElementById('htmlAiCustomStatus');
+      const button=document.getElementById('htmlAiCorrect');
+      button.disabled=true;
+      buildAiApp(
+        'User request: ' + request.prompt + '\nAI interpretation approved by user: ' + request.summary + '\nFeatures: ' + request.features.join('; ') + '\nDesign: ' + request.design,
+        request.title,
+        statusEl,
+        document.getElementById('htmlAiBuildCustom')
+      ).finally(()=>{button.disabled=false;});
     };
     document.getElementById('htmlAiCancelDownload').onclick=()=>showAiPanel('htmlAiHome');
     document.getElementById('htmlAiDownload').onclick=async()=>{
