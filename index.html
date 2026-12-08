@@ -821,7 +821,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       seen.add(folderId);
       const data = await globalFilesRequest({action:'list',folder:folderId});
       if (!data || !data.ok) throw new Error('Could not read the Google Drive folder.');
-      const here = (data.files || []).filter(file => /\\.html?$/i.test(file.name || '')).map(file => Object.assign({}, file, {__folderId:folderId}));
+      const here = (data.files || []).filter(file => /\.html?$/i.test(file.name || '')).map(file => Object.assign({}, file, {__folderId:folderId}));
       const nested = [];
       for (const folder of (data.folders || [])) {
         const children = await collectHtmlFiles(folder.id, seen, depth + 1);
@@ -832,7 +832,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
 
     function openHtmlApp(file) {
       selectedHtmlFile = file;
-      document.getElementById('htmlViewerTitle').textContent = (file.name || 'HTML app').replace(/\\.html?$/i,'');
+      document.getElementById('htmlViewerTitle').textContent = (file.name || 'HTML app').replace(/\.html?$/i,'');
       const url = file.viewUrl || file.downloadUrl || (file.id ? 'https://drive.google.com/file/d/' + encodeURIComponent(file.id) + '/view' : '');
       if (!url) { htmlStatus.textContent = 'This file has no available Drive URL.'; return; }
       htmlViewerFrame.src = url;
@@ -859,7 +859,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
           const card = document.createElement('article');
           card.className = 'html-app-card';
           const icon = document.createElement('div'); icon.className = 'html-app-icon'; icon.textContent = '⌘';
-          const title = document.createElement('h3'); title.className = 'html-app-name'; title.textContent = (file.name || 'Untitled').replace(/\\.html?$/i,'');
+          const title = document.createElement('h3'); title.className = 'html-app-name'; title.textContent = (file.name || 'Untitled').replace(/\.html?$/i,'');
           const meta = document.createElement('p'); meta.className = 'html-app-meta'; meta.textContent = file.name || 'HTML file';
           const actions = document.createElement('div'); actions.className = 'html-app-actions';
           const open = document.createElement('button'); open.textContent = 'Open'; open.onclick = () => openHtmlApp(file);
@@ -902,7 +902,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       if (!title) { status.textContent = 'Enter a title first.'; return; }
       if (!code.trim()) { status.textContent = 'Paste the HTML code first.'; return; }
       if (code.length > 15 * 1024 * 1024) { status.textContent = 'HTML is too large (15 MB maximum).'; return; }
-      const filename = title.replace(/[\\/:*?"<>|]/g,'-').replace(/\\.html?$/i,'').trim() + '.html';
+      const filename = title.replace(/[\\/:*?"<>|]/g,'-').replace(/\.html?$/i,'').trim() + '.html';
       save.disabled = true; save.textContent = 'Uploading…'; status.textContent = 'Preparing upload…';
       try {
         const base64 = await new Promise((resolve,reject) => {
