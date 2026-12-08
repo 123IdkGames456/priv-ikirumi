@@ -240,7 +240,16 @@
 
     .html-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:0 0 20px;padding:18px;border:1px solid #493951;border-radius:20px;background:#171522eF}
     .html-toolbar h2{margin:0 0 5px;font-size:22px}.html-toolbar p{margin:0;color:#c8b7d1;font-size:13px}
-    .html-toolbar-actions{display:flex;gap:8px}.html-toolbar-actions button{padding:10px 15px}
+    .html-toolbar-actions{display:flex;gap:8px;align-items:center}.html-toolbar-actions button{padding:10px 15px}
+    .html-add-wrap{position:relative}.html-add-wrap>#htmlAddButton{width:42px;height:42px;padding:0;font-size:25px;line-height:1}
+    .html-add-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:30;width:180px;padding:7px;border:1px solid #695578;border-radius:14px;background:#211c2b;box-shadow:0 14px 35px #0009}
+    .html-add-menu[hidden]{display:none}.html-add-menu button{display:flex;align-items:center;justify-content:space-between;width:100%;padding:11px;border:0;background:transparent;box-shadow:none;text-align:left}
+    .html-add-menu button:hover{background:#3a3047;transform:none}.html-add-menu button span{font-size:10px;color:#b99ac8}
+    .html-paste-card{width:min(850px,100%)}.html-field-label{display:block;margin:16px 0 7px;color:#e6d9ed;font-size:13px;font-weight:600}
+    .html-paste-title,.html-paste-code{display:block;width:100%;box-sizing:border-box;border:1px solid #57465f;border-radius:10px;background:#0d0d15;color:#f5edf8;padding:12px;font:inherit}
+    .html-paste-code{min-height:300px;resize:vertical;font-family:Consolas,monospace;font-size:12px;line-height:1.5;white-space:pre;tab-size:2}
+    .html-paste-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}.html-paste-footer span{color:#cbb8d5;font-size:12px}.html-paste-footer button{padding:11px 16px}
+
     .html-app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:15px}
     .html-app-card{min-width:0;padding:16px;border:1px solid #57465f;border-radius:18px;background:linear-gradient(145deg,#211c2b,#14131d);box-shadow:0 8px 22px #0003}
     .html-app-icon{display:grid;place-items:center;width:48px;height:48px;margin-bottom:13px;border-radius:14px;background:#30263b;color:#f4b8d7;font-size:24px}
@@ -295,7 +304,7 @@
       <section id="htmlAppsPanel" style="display:none">
         <div class="html-toolbar">
           <div><h2>HTML apps</h2><p id="htmlStatus">Looking for HTML files in Google Drive…</p></div>
-          <div class="html-toolbar-actions"><button id="htmlRefresh" type="button">Refresh</button><button id="htmlInfoButton" type="button">Info</button></div>
+          <div class="html-toolbar-actions"><button id="htmlRefresh" type="button">Refresh</button><button id="htmlInfoButton" type="button">Info</button><div class="html-add-wrap"><button id="htmlAddButton" type="button" aria-label="Add HTML app">＋</button><div id="htmlAddMenu" class="html-add-menu" hidden><button id="htmlPasteChoice" type="button">Paste text</button><button id="htmlAiChoice" type="button">AI <span>Coming soon</span></button></div></div></div>
         </div>
         <div id="htmlAppGrid" class="html-app-grid"></div>
       </section>
@@ -306,6 +315,17 @@
   <div id="htmlAppViewer" class="html-app-viewer" aria-hidden="true">
     <div class="html-viewer-bar"><strong id="htmlViewerTitle">HTML app</strong><div><button id="htmlViewerOpen" type="button">Open in new tab</button><button id="htmlViewerClose" type="button">Close app</button></div></div>
     <iframe id="htmlViewerFrame" title="HTML app preview" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe>
+  </div>
+  <div id="htmlPasteModal" class="html-modal" aria-hidden="true">
+    <div class="html-modal-card html-paste-card">
+      <div class="html-modal-head"><h2>Add HTML app</h2><button id="htmlPasteClose" type="button">×</button></div>
+      <p>Give your app a title and paste its complete HTML code below. It will be uploaded as an HTML file to the connected Google Drive folder.</p>
+      <label class="html-field-label" for="htmlPasteTitle">App title</label>
+      <input id="htmlPasteTitle" class="html-paste-title" type="text" maxlength="100" placeholder="My new app">
+      <label class="html-field-label" for="htmlPasteCode">HTML code</label>
+      <textarea id="htmlPasteCode" class="html-paste-code" spellcheck="false" placeholder="<!doctype html>..."></textarea>
+      <div class="html-paste-footer"><span id="htmlPasteStatus" aria-live="polite"></span><button id="htmlPasteSave" type="button">Upload HTML</button></div>
+    </div>
   </div>
   <div id="htmlInfoModal" class="html-modal" aria-hidden="true">
     <div class="html-modal-card"><div class="html-modal-head"><h2>HTML manager info</h2><button id="htmlInfoClose" type="button">×</button></div>
@@ -325,7 +345,6 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
     </div>
   </div>
   <div id="siteMenu" class="site-menu" hidden>
-    <button id="menuInfo" type="button">HTML manager info</button>
     <button id="menuReload" type="button">Reload site</button>
     <button id="menuCloseApp" type="button">Close app</button>
   </div>
@@ -840,6 +859,51 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
     }
 
     function showHtmlInfo() { siteMenu.hidden = true; htmlInfoModal.classList.add('open'); htmlInfoModal.setAttribute('aria-hidden','false'); }
+
+    const htmlAddMenu = document.getElementById('htmlAddMenu');
+    const htmlPasteModal = document.getElementById('htmlPasteModal');
+    document.getElementById('htmlAddButton').onclick = () => { htmlAddMenu.hidden = !htmlAddMenu.hidden; };
+    document.getElementById('htmlPasteChoice').onclick = () => {
+      htmlAddMenu.hidden = true;
+      document.getElementById('htmlPasteTitle').value = '';
+      document.getElementById('htmlPasteCode').value = '';
+      document.getElementById('htmlPasteStatus').textContent = '';
+      htmlPasteModal.classList.add('open');
+      htmlPasteModal.setAttribute('aria-hidden','false');
+      document.getElementById('htmlPasteTitle').focus();
+    };
+    document.getElementById('htmlAiChoice').onclick = () => { htmlAddMenu.hidden = true; alert('AI HTML app creation is coming soon.'); };
+    document.getElementById('htmlPasteClose').onclick = () => { htmlPasteModal.classList.remove('open'); htmlPasteModal.setAttribute('aria-hidden','true'); };
+    document.getElementById('htmlPasteSave').onclick = async () => {
+      const title = document.getElementById('htmlPasteTitle').value.trim();
+      const code = document.getElementById('htmlPasteCode').value;
+      const status = document.getElementById('htmlPasteStatus');
+      const save = document.getElementById('htmlPasteSave');
+      if (!title) { status.textContent = 'Enter a title first.'; return; }
+      if (!code.trim()) { status.textContent = 'Paste the HTML code first.'; return; }
+      if (code.length > 15 * 1024 * 1024) { status.textContent = 'HTML is too large (15 MB maximum).'; return; }
+      const filename = title.replace(/[\\/:*?"<>|]/g,'-').replace(/\\.html?$/i,'').trim() + '.html';
+      save.disabled = true; save.textContent = 'Uploading…'; status.textContent = 'Preparing upload…';
+      try {
+        const base64 = await new Promise((resolve,reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+          reader.onerror = () => reject(new Error('Could not read HTML text.'));
+          reader.readAsDataURL(new Blob([code],{type:'text/html;charset=utf-8'}));
+        });
+        if (!base64) throw new Error('Could not prepare HTML.');
+        const body = new URLSearchParams();
+        body.set('file',base64); body.set('filename',filename); body.set('mimeType','text/html'); body.set('folder',GLOBAL_FILES_ROOT);
+        await fetch(GLOBAL_FILES_API,{method:'POST',mode:'no-cors',body});
+        status.textContent = 'Upload request sent. Google Drive may take a moment to show the file.';
+        setTimeout(() => { loadHtmlApps(); },2500);
+        setTimeout(() => { htmlPasteModal.classList.remove('open'); htmlPasteModal.setAttribute('aria-hidden','true'); save.disabled=false; save.textContent='Upload HTML'; },1200);
+      } catch(error) {
+        status.textContent = error.message || 'Upload failed.';
+        save.disabled = false; save.textContent = 'Upload HTML';
+      }
+    };
+
     document.getElementById('htmlRefresh').onclick = loadHtmlApps;
     document.getElementById('htmlInfoButton').onclick = showHtmlInfo;
     document.getElementById('htmlInfoClose').onclick = () => { htmlInfoModal.classList.remove('open'); htmlInfoModal.setAttribute('aria-hidden','true'); };
@@ -850,7 +914,6 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
     };
     document.getElementById('htmlViewerClose').onclick = () => { htmlViewer.classList.remove('open'); htmlViewer.setAttribute('aria-hidden','true'); htmlViewerFrame.src = 'about:blank'; selectedHtmlFile = null; };
     document.getElementById('siteMenuButton').onclick = () => { siteMenu.hidden = !siteMenu.hidden; };
-    document.getElementById('menuInfo').onclick = showHtmlInfo;
     document.getElementById('menuReload').onclick = () => location.reload();
     document.getElementById('menuCloseApp').onclick = () => {
       siteMenu.hidden = true;
@@ -862,6 +925,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
     };
     document.addEventListener('click', event => {
       if (!siteMenu.hidden && !siteMenu.contains(event.target) && event.target.id !== 'siteMenuButton') siteMenu.hidden = true;
+      if (!htmlAddMenu.hidden && !htmlAddMenu.contains(event.target) && event.target.id !== 'htmlAddButton') htmlAddMenu.hidden = true;
     });
 
     document.querySelectorAll('.tab').forEach(tab => {
