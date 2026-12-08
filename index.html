@@ -946,7 +946,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
     function closeAiModal() { aiModal.classList.remove('open'); aiModal.setAttribute('aria-hidden','true'); }
     function showAiDownload(message, kind) {
       document.getElementById('htmlAiDownloadMessage').textContent = message;
-      document.getElementById('htmlAiDownloadStatus').textContent = kind === 'install' ? 'Model: SmolLM2 360M Instruct · about 300 MB for the quantized model.' : 'The model is stored in this browser for later use.';
+      document.getElementById('htmlAiDownloadStatus').textContent = kind === 'install' ? 'Model: SmolLM2 360M Instruct · about 420 MB for the quantized model.' : 'The model is stored in this browser for later use.';
       document.getElementById('htmlAiDownload').textContent = 'Download AI';
       document.getElementById('htmlAiDownload').disabled = aiLoading;
       showAiPanel('htmlAiDownloadPanel');
