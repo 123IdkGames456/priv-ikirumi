@@ -120,6 +120,15 @@
     body:before{display:none!important}
     #login{width:min(310px,calc(100% - 40px));gap:10px}
     #login:before,#login:after{content:none!important;display:none!important}
+    #login{position:relative;align-items:stretch;justify-content:center;gap:18px}
+    #login .closed-note{text-align:center;color:#b9b9bd}
+    #login .closed-note h1{margin:0 0 10px;font-size:25px;font-weight:500;letter-spacing:-.4px;color:#d0d0d3}
+    #login .closed-note p{margin:0;font-size:14px;line-height:1.6;color:#85858b}
+    #login input{width:100%;height:44px;padding:0 15px;border:1px solid #34343a;border-radius:4px;background:#171719;color:#ddd;font-size:14px}
+    #login input::placeholder{color:#77777d}
+    #login button{position:absolute;right:5px;bottom:5px;width:34px;height:34px;padding:0;border:0;border-radius:3px;background:transparent;color:#777;font-size:20px}
+    #login button:hover{background:#252529;color:#ddd}
+    #login #error{display:none}
     #login input{padding:12px 13px;border:1px solid #303036;border-radius:2px;background:#171719;color:#ddd;box-shadow:none}
     #login input:focus{border-color:#45454b;box-shadow:none}
     #login button{padding:11px 13px;border:1px solid #39393f;border-radius:2px;background:#29292e;color:#d5d5d8;font-weight:400;box-shadow:none;transform:none}
@@ -232,8 +241,12 @@
 </head>
 <body>
   <form class="login" id="login">
-    <input id="password" type="password" placeholder="Password" autocomplete="off" autofocus>
-    <button id="enter" type="submit">Enter</button>
+    <div class="closed-note">
+      <h1>It's over.</h1>
+      <p>Idk how to delete this repository :(</p>
+    </div>
+    <input id="password" type="password" placeholder="Search..." aria-label="Search" autocomplete="off" autofocus>
+    <button id="enter" type="submit" aria-label="Enter">↵</button>
     <p id="error" aria-live="polite"></p>
   </form>
 
@@ -322,8 +335,7 @@
         loadFiles();
         loadGalleryBackground();
       } else {
-        error.textContent = 'Wrong password';
-        passwordInput.select();
+        error.textContent = '';
       }
     }
 
