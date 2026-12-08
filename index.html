@@ -275,7 +275,19 @@
     @media(max-width:650px){.html-toolbar{padding:13px}.html-app-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.html-app-card{padding:12px}.html-app-actions{gap:5px}.html-app-actions button{min-width:0;padding:8px 5px;font-size:11px}.html-viewer-bar{height:56px;padding:7px}.html-viewer-bar button{padding:8px 9px}.site-menu{top:62px;right:8px}}
     @media(max-width:380px){.html-app-grid{grid-template-columns:1fr}}
 
-</style>
+
+    .ai-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0}
+    .ai-choice-card{min-height:145px;padding:18px;text-align:left;border:1px solid #695578;border-radius:18px;background:linear-gradient(145deg,#30253a,#1b1a29);color:#f7eaf7}
+    .ai-choice-card strong{display:block;font-size:17px;margin-bottom:9px}.ai-choice-card span{display:block;color:#cdbbd5;font-size:13px;line-height:1.5}
+    .ai-prompt{width:100%;min-height:130px;resize:vertical;padding:13px;border:1px solid #695578;border-radius:12px;background:#0e0d16;color:#fff;font:inherit}
+    .ai-status{min-height:22px;color:#d8c8e1;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+    .ai-progress{height:7px;border-radius:99px;background:#383044;overflow:hidden;margin:10px 0}.ai-progress>div{height:100%;width:0;background:linear-gradient(90deg,#f0b6d5,#c4b4f4);transition:width .2s}
+    .ai-idea-card{padding:16px;border:1px solid #574460;border-radius:15px;background:#100f19;margin:14px 0}.ai-idea-card h3{margin:0 0 8px}.ai-idea-card p{margin:0}
+    .ai-modal-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:14px}
+    .ai-modal-actions button{padding:10px 14px}.ai-secondary{background:#211c2b!important}
+    @media(max-width:520px){.ai-choice-grid{grid-template-columns:1fr}.ai-choice-card{min-height:unset}}
+
+  </style>
 </head>
 <body>
   <form class="login" id="login">
@@ -304,7 +316,7 @@
       <section id="htmlAppsPanel" style="display:none">
         <div class="html-toolbar">
           <div><h2>HTML apps</h2><p id="htmlStatus">Looking for HTML files in Google Drive…</p></div>
-          <div class="html-toolbar-actions"><button id="htmlRefresh" type="button">Refresh</button><button id="htmlInfoButton" type="button">Info</button><div class="html-add-wrap"><button id="htmlAddButton" type="button" aria-label="Add HTML app">＋</button><div id="htmlAddMenu" class="html-add-menu" hidden><button id="htmlPasteChoice" type="button">Paste text</button><button id="htmlAiChoice" type="button">AI <span>Coming soon</span></button></div></div></div>
+          <div class="html-toolbar-actions"><button id="htmlRefresh" type="button">Refresh</button><button id="htmlInfoButton" type="button">Info</button><div class="html-add-wrap"><button id="htmlAddButton" type="button" aria-label="Add HTML app">＋</button><div id="htmlAddMenu" class="html-add-menu" hidden><button id="htmlPasteChoice" type="button">Paste text</button><button id="htmlAiChoice" type="button">AI</button></div></div></div>
         </div>
         <div id="htmlAppGrid" class="html-app-grid"></div>
       </section>
@@ -327,6 +339,47 @@
       <div class="html-paste-footer"><span id="htmlPasteStatus" aria-live="polite"></span><button id="htmlPasteSave" type="button">Upload HTML</button></div>
     </div>
   </div>
+
+  <div id="htmlAiModal" class="html-modal" aria-hidden="true">
+    <div class="html-modal-card">
+      <div class="html-modal-head"><h2 id="htmlAiHeading">Create with local AI</h2><button id="htmlAiClose" type="button">×</button></div>
+      <div id="htmlAiHome">
+        <p>Choose how you want the local AI to create your HTML app.</p>
+        <div class="ai-choice-grid">
+          <button class="ai-choice-card" id="htmlAiIdeas" type="button"><strong>💡 Ideas for me</strong><span>Review your existing HTML apps and suggest up to 20 new ideas, one at a time.</span></button>
+          <button class="ai-choice-card" id="htmlAiCustom" type="button"><strong>✍️ Custom</strong><span>Describe the app you want and let the AI build it.</span></button>
+        </div>
+        <p class="ai-status" id="htmlAiHomeStatus"></p>
+      </div>
+      <div id="htmlAiCustomPanel" hidden>
+        <p>Describe the HTML app you want. The AI will generate one app and save it to your HTML apps folder.</p>
+        <label class="html-field-label" for="htmlAiCustomTitle">App title</label>
+        <input id="htmlAiCustomTitle" class="html-paste-title" type="text" maxlength="100" placeholder="My app">
+        <label class="html-field-label" for="htmlAiPrompt">What should the app do?</label>
+        <textarea id="htmlAiPrompt" class="ai-prompt" placeholder="Describe the app, its design, buttons and features…"></textarea>
+        <p class="ai-status" id="htmlAiCustomStatus"></p>
+        <div class="ai-modal-actions"><button class="ai-secondary" id="htmlAiBackCustom" type="button">Back</button><button id="htmlAiBuildCustom" type="button">Create app</button></div>
+      </div>
+      <div id="htmlAiIdeasPanel" hidden>
+        <p id="htmlAiIdeaCounter">Preparing ideas…</p>
+        <div class="ai-idea-card"><h3 id="htmlAiIdeaTitle"></h3><p id="htmlAiIdeaDescription"></p></div>
+        <p class="ai-status" id="htmlAiIdeasStatus" aria-live="polite"></p>
+        <div class="ai-modal-actions">
+          <button class="ai-secondary" id="htmlAiBackIdeas" type="button">Back</button>
+          <button class="ai-secondary" id="htmlAiPrevIdea" type="button">Previous</button>
+          <button class="ai-secondary" id="htmlAiNextIdea" type="button">Next idea</button>
+          <button id="htmlAiMakeIdea" type="button">Make this app</button>
+        </div>
+      </div>
+      <div id="htmlAiDownloadPanel" hidden>
+        <p id="htmlAiDownloadMessage">You need to download the local AI before using this feature.</p>
+        <p class="ai-status" id="htmlAiDownloadStatus"></p>
+        <div class="ai-progress"><div id="htmlAiDownloadBar"></div></div>
+        <div class="ai-modal-actions"><button class="ai-secondary" id="htmlAiCancelDownload" type="button">Cancel</button><button id="htmlAiDownload" type="button">Download</button></div>
+      </div>
+    </div>
+  </div>
+
   <div id="htmlInfoModal" class="html-modal" aria-hidden="true">
     <div class="html-modal-card"><div class="html-modal-head"><h2>HTML manager info</h2><button id="htmlInfoClose" type="button">×</button></div>
       <p>HTML files are discovered from the connected Google Drive folder. Open launches the selected file in the app viewer. Edit opens its Google Drive file page, and Remove moves it to Drive trash.</p>
@@ -872,7 +925,156 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       htmlPasteModal.setAttribute('aria-hidden','false');
       document.getElementById('htmlPasteTitle').focus();
     };
-    document.getElementById('htmlAiChoice').onclick = () => { htmlAddMenu.hidden = true; alert('AI HTML app creation is coming soon.'); };
+    
+    const AI_MODEL = 'qwen2.5:0.5b';
+    const AI_BASE = 'http://localhost:11434';
+    const aiModal = document.getElementById('htmlAiModal');
+    const aiPanels = ['htmlAiHome','htmlAiCustomPanel','htmlAiIdeasPanel','htmlAiDownloadPanel'];
+    let aiIdeas = [];
+    let aiIdeaIndex = 0;
+    let aiPendingAction = null;
+    let aiOllamaReady = false;
+
+    function showAiPanel(id) { aiPanels.forEach(panel => document.getElementById(panel).hidden = panel !== id); }
+    function openAiModal() { aiModal.classList.add('open'); aiModal.setAttribute('aria-hidden','false'); showAiPanel('htmlAiHome'); document.getElementById('htmlAiHomeStatus').textContent='Checking local AI…'; checkLocalAi(); }
+    function closeAiModal() { aiModal.classList.remove('open'); aiModal.setAttribute('aria-hidden','true'); }
+    async function ollamaTags() {
+      const response = await fetch(AI_BASE + '/api/tags');
+      if (!response.ok) throw new Error('Ollama did not respond.');
+      return (await response.json()).models || [];
+    }
+    async function checkLocalAi() {
+      try {
+        const models = await ollamaTags();
+        aiOllamaReady = models.some(model => model.name === AI_MODEL || model.name.startsWith('qwen2.5:0.5b'));
+        if (!aiOllamaReady) showAiDownload('The local AI model is not downloaded yet. You need to download it before using AI.', 'model');
+        else document.getElementById('htmlAiHomeStatus').textContent = 'Local AI is ready.';
+      } catch {
+        aiOllamaReady = false;
+        showAiDownload('You need to install Ollama and download the small local AI model before using this feature.', 'ollama');
+      }
+    }
+    function showAiDownload(message, kind) {
+      aiPendingAction = kind;
+      document.getElementById('htmlAiDownloadMessage').textContent = message;
+      document.getElementById('htmlAiDownloadStatus').textContent = kind === 'ollama' ? 'Download Ollama first, install it, then return here. The model download is a separate step.' : 'Model: Qwen2.5 0.5B. The model download is under 500 MB.';
+      document.getElementById('htmlAiDownload').textContent = kind === 'ollama' ? 'Download Ollama' : 'Download AI';
+      showAiPanel('htmlAiDownloadPanel');
+    }
+    async function pullLocalModel() {
+      const button = document.getElementById('htmlAiDownload');
+      const statusEl = document.getElementById('htmlAiDownloadStatus');
+      const bar = document.getElementById('htmlAiDownloadBar');
+      button.disabled = true; statusEl.textContent = 'Downloading Qwen2.5 0.5B…'; bar.style.width='0%';
+      try {
+        const response = await fetch(AI_BASE + '/api/pull', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:AI_MODEL,stream:true})});
+        if (!response.ok || !response.body) throw new Error('Could not start the model download.');
+        const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer='';
+        while (true) {
+          const part = await reader.read(); if (part.done) break;
+          buffer += decoder.decode(part.value,{stream:true});
+          const lines = buffer.split('\n'); buffer = lines.pop();
+          for (const line of lines) if (line.trim()) {
+            const item = JSON.parse(line);
+            if (item.total && item.completed) bar.style.width = Math.round(item.completed / item.total * 100) + '%';
+            if (item.status) statusEl.textContent = item.status + (item.total ? ' · ' + Math.round((item.completed||0)/item.total*100) + '%' : '');
+            if (item.error) throw new Error(item.error);
+          }
+        }
+        aiOllamaReady = true; bar.style.width='100%'; statusEl.textContent='AI downloaded. Ready to use.';
+        setTimeout(() => showAiPanel('htmlAiHome'),900);
+      } catch(error) { statusEl.textContent = (error.message || 'Download failed.') + ' Check that Ollama is running and this site is allowed in OLLAMA_ORIGINS.'; }
+      finally { button.disabled=false; }
+    }
+    async function callLocalAi(prompt, system) {
+      const response = await fetch(AI_BASE + '/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:AI_MODEL,stream:false,messages:[{role:'system',content:system},{role:'user',content:prompt}]})});
+      if (!response.ok) throw new Error('Local AI request failed. Check Ollama is running.');
+      const data = await response.json(); return data.message && data.message.content ? data.message.content : '';
+    }
+    function parseAiJson(textValue) {
+      const clean = textValue.replace(/^`{3}(?:json)?/i,'').replace(/`{3}$/,'').trim();
+      const start=clean.indexOf('{'); const end=clean.lastIndexOf('}');
+      if(start<0||end<start) throw new Error('AI returned an unreadable result. Try again.');
+      return JSON.parse(clean.slice(start,end+1));
+    }
+    async function uploadAiHtml(title, code, statusEl, button) {
+      if (!title.trim() || !code.trim()) throw new Error('The AI did not provide a title or HTML code.');
+      if (code.length > 15*1024*1024) throw new Error('Generated HTML is over the 15 MB limit.');
+      button.disabled=true; button.textContent='Saving…'; statusEl.textContent='Uploading the HTML app to Google Drive…';
+      const filename=title.replace(/[\\/:*?"<>|]/g,'-').replace(/\.html?$/i,'').trim()+'.html';
+      const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=()=>reject(new Error('Could not prepare HTML.'));reader.readAsDataURL(new Blob([code],{type:'text/html;charset=utf-8'}));});
+      const body=new URLSearchParams();body.set('file',base64);body.set('filename',filename);body.set('mimeType','text/html');body.set('folder',GLOBAL_FILES_ROOT);
+      await fetch(GLOBAL_FILES_API,{method:'POST',mode:'no-cors',body});
+      statusEl.textContent='Upload request sent. Refresh the HTML list in a moment to check it.';setTimeout(loadHtmlApps,2500);
+      button.disabled=false;button.textContent='Create app';
+    }
+    async function startAiIdeas() {
+      showAiPanel('htmlAiIdeasPanel');
+      document.getElementById('htmlAiIdeasStatus').textContent='Checking your existing HTML apps…';
+      document.getElementById('htmlAiIdeaTitle').textContent='Preparing up to 20 ideas';
+      document.getElementById('htmlAiIdeaDescription').textContent='The AI is reviewing your HTML app collection.';
+      try {
+        const files=await collectHtmlFiles(GLOBAL_FILES_ROOT);
+        const summaries=[];
+        for(const file of files) {
+          if(!file.id) continue;
+          const data=await globalFilesRequest({action:'getHtml',fileId:file.id});
+          const source=data && (data.html || data.content || data.text);
+          if(typeof source !== 'string') throw new Error('The current Google Drive script cannot read HTML source yet. Add the getHtml action described in the HTML Info button before using Ideas mode.');
+          summaries.push({name:file.name,html:source.slice(0,12000)});
+        }
+        document.getElementById('htmlAiIdeasStatus').textContent='Creating up to 20 ideas from '+summaries.length+' HTML apps…';
+        const result=await callLocalAi('Review these existing HTML apps and suggest 20 genuinely different app ideas. Avoid duplicating their features. Return ONLY JSON: {"ideas":[{"title":"...","description":"..."}]}. Existing apps: '+JSON.stringify(summaries),'You are an HTML app product designer. Be concise, practical, and creative. Return valid JSON only.');
+        const parsed=parseAiJson(result);
+        aiIdeas=(parsed.ideas||[]).slice(0,20).filter(x=>x.title&&x.description);
+        if(!aiIdeas.length) throw new Error('The AI did not return any ideas. Try again.');
+        aiIdeaIndex=0; renderAiIdea();
+      } catch(error) { document.getElementById('htmlAiIdeasStatus').textContent=error.message||'Could not create ideas.'; }
+    }
+    function renderAiIdea() {
+      const idea=aiIdeas[aiIdeaIndex]; if(!idea)return;
+      document.getElementById('htmlAiIdeaCounter').textContent='Idea '+(aiIdeaIndex+1)+' of '+aiIdeas.length;
+      document.getElementById('htmlAiIdeaTitle').textContent=idea.title;
+      document.getElementById('htmlAiIdeaDescription').textContent=idea.description;
+      document.getElementById('htmlAiPrevIdea').disabled=aiIdeaIndex===0;
+      document.getElementById('htmlAiNextIdea').disabled=aiIdeaIndex===aiIdeas.length-1;
+      document.getElementById('htmlAiIdeasStatus').textContent='Only one idea is shown at a time. Choose Make this app to generate it.';
+    }
+    async function buildAiApp(prompt, title, statusEl, button) {
+      try {
+        statusEl.textContent='Generating HTML with local AI…';
+        const result=await callLocalAi(prompt,'Create a complete, self-contained HTML app. Return ONLY valid JSON with keys "title" and "html". The html value must contain the full HTML document. No markdown fences. Make the interface polished, responsive and functional. Do not use external APIs or external libraries.');
+        const parsed=parseAiJson(result);
+        await uploadAiHtml(title || parsed.title || 'AI App',parsed.html,statusEl,button);
+      } catch(error) { statusEl.textContent=error.message||'Could not generate the app.'; button.disabled=false; button.textContent='Create app'; }
+    }
+
+    document.getElementById('htmlAiChoice').onclick=()=>{htmlAddMenu.hidden=true;openAiModal();};
+    document.getElementById('htmlAiClose').onclick=closeAiModal;
+    document.getElementById('htmlAiIdeas').onclick=startAiIdeas;
+    document.getElementById('htmlAiCustom').onclick=()=>showAiPanel('htmlAiCustomPanel');
+    document.getElementById('htmlAiBackCustom').onclick=()=>showAiPanel('htmlAiHome');
+    document.getElementById('htmlAiBackIdeas').onclick=()=>showAiPanel('htmlAiHome');
+    document.getElementById('htmlAiPrevIdea').onclick=()=>{if(aiIdeaIndex>0){aiIdeaIndex--;renderAiIdea();}};
+    document.getElementById('htmlAiNextIdea').onclick=()=>{if(aiIdeaIndex<aiIdeas.length-1){aiIdeaIndex++;renderAiIdea();}};
+    document.getElementById('htmlAiMakeIdea').onclick=()=>{
+      const idea=aiIdeas[aiIdeaIndex];if(!idea)return;
+      const statusEl=document.getElementById('htmlAiIdeasStatus');const button=document.getElementById('htmlAiMakeIdea');
+      buildAiApp('Build this HTML app: '+idea.title+'. '+idea.description,idea.title,statusEl,button);
+    };
+    document.getElementById('htmlAiBuildCustom').onclick=()=>{
+      const title=document.getElementById('htmlAiCustomTitle').value.trim();
+      const prompt=document.getElementById('htmlAiPrompt').value.trim();
+      const statusEl=document.getElementById('htmlAiCustomStatus');const button=document.getElementById('htmlAiBuildCustom');
+      if(!prompt){statusEl.textContent='Describe what you want the app to do first.';return;}
+      buildAiApp(prompt,title,statusEl,button);
+    };
+    document.getElementById('htmlAiCancelDownload').onclick=()=>showAiPanel('htmlAiHome');
+    document.getElementById('htmlAiDownload').onclick=()=>{
+      if(aiPendingAction==='ollama'){window.open('https://ollama.com/download','_blank','noopener');document.getElementById('htmlAiDownloadStatus').textContent='Install Ollama, start it, then reopen AI. The model will be downloaded from here.';}
+      else pullLocalModel();
+    };
+
     document.getElementById('htmlPasteClose').onclick = () => { htmlPasteModal.classList.remove('open'); htmlPasteModal.setAttribute('aria-hidden','true'); };
     document.getElementById('htmlPasteSave').onclick = async () => {
       const title = document.getElementById('htmlPasteTitle').value.trim();
