@@ -46,7 +46,7 @@ function doPost(e) {
     const mimeType = String(p.mimeType || 'application/octet-stream');
     const base64 = String(p.file || '');
 
-    requireAllowedFolder_(folderId);
+    requireAllowedFolderOrChild_(folderId);
     if (!filename) throw new Error('A filename is required.');
     if (!base64) throw new Error('No file data was received.');
     if (base64.length > 22 * 1024 * 1024) throw new Error('File is too large.');
