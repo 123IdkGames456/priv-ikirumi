@@ -6,9 +6,8 @@
  * Access: Anyone (only if you accept that the public website can read these
  * two folders and upload files into them).
  *
- * IMPORTANT:
- * - This API intentionally does not expose file deletion.
- * - Do not add private folders to ALLOWED_FOLDER_IDS.
+ * Deletion is limited to files directly inside the configured folders
+ * or their subfolders.
  */
 
 const ALLOWED_FOLDER_IDS = [
@@ -29,7 +28,7 @@ function doGet(e) {
     } else if (action === 'createFolder') {
       result = createFolder_(String(p.folder || ''), String(p.name || ''));
     } else if (action === 'delete') {
-      result = { ok: false, error: 'File deletion is disabled in this public API.' };
+      result = deleteFile_(String(p.folder || ''), String(p.fileId || ''));
     } else {
       result = { ok: false, error: 'Unknown action.' };
     }
@@ -128,6 +127,38 @@ function getHtmlFile_(fileId) {
       mimeType: file.getMimeType(),
       content: file.getBlob().getDataAsString('UTF-8')
     }
+  };
+}
+
+function deleteFile_(folderId, fileId) {
+  if (!folderId) throw new Error('A folder ID is required.');
+  if (!fileId) throw new Error('A file ID is required.');
+
+  requireAllowedFolderOrChild_(folderId);
+
+  const folder = DriveApp.getFolderById(folderId);
+  const file = DriveApp.getFileById(fileId);
+  const parents = file.getParents();
+  let belongsToFolder = false;
+
+  while (parents.hasNext()) {
+    if (parents.next().getId() === folderId) {
+      belongsToFolder = true;
+      break;
+    }
+  }
+
+  if (!belongsToFolder) {
+    throw new Error('This file is not inside the selected folder.');
+  }
+
+  file.setTrashed(true);
+
+  return {
+    ok: true,
+    deleted: true,
+    fileId: fileId,
+    name: file.getName()
   };
 }
 
