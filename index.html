@@ -317,6 +317,19 @@
     .story-page-card button{padding:7px 10px;margin:2px}
     @media(max-width:600px){.story-toolbar{align-items:stretch}.story-toolbar h2{width:100%}.story-reader{padding:8px}.story-reader-head button,.story-reader-foot button{padding:10px}}
 
+    /* Saved links */
+    .links-toolbar{display:flex;flex-direction:column;gap:14px;padding:18px;margin-bottom:20px;border:1px solid #493951;border-radius:20px;background:#171522eF}
+    .links-toolbar h2{margin:0 0 6px;font-size:21px;color:#f3d8ec}
+    .links-toolbar p{margin:0}
+    .link-save-form{display:grid;grid-template-columns:minmax(120px,.8fr) minmax(180px,1.5fr) auto;gap:9px}
+    .link-save-form input{min-width:0;width:100%;padding:12px;border:1px solid #51445f;border-radius:12px;background:#11111b;color:#fff}
+    .links-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:13px}
+    .saved-link{min-width:0;padding:16px;border:1px solid #55445f;border-radius:17px;background:linear-gradient(145deg,#251e31,#151521);overflow-wrap:anywhere}
+    .saved-link h3{margin:0 0 8px;font-size:16px;color:#f5d9ed}
+    .saved-link a{display:block;margin-bottom:13px;color:#b9caff;font-size:13px;overflow-wrap:anywhere}
+    .saved-link-actions{display:flex;gap:8px}
+    .saved-link-actions button{padding:8px 12px;font-size:12px}
+    @media(max-width:600px){.link-save-form{grid-template-columns:1fr}.links-toolbar{padding:13px}.links-grid{grid-template-columns:1fr}}
   </style>
 </head>
 <body>
@@ -338,6 +351,7 @@
       <button class="tab" data-tab="videos" type="button">Videos</button>
       <button class="tab" data-tab="oc" type="button">OC</button>
       <button class="tab" data-tab="storys" type="button">Storys</button>
+      <button class="tab" data-tab="links" type="button">Links</button>
       <button class="tab" data-tab="websim" type="button">Websim</button>
       <button id="siteMenuButton" class="tab" type="button" aria-label="More options" title="More options">⋮</button>
     </nav>
@@ -350,6 +364,17 @@
           <div class="html-toolbar-actions"><button id="openHtmlFolder" type="button">Open Html folder</button><button id="htmlRefresh" type="button">Refresh</button><button id="htmlInfoButton" type="button">Info</button><div class="html-add-wrap"><button id="htmlAddButton" type="button" aria-label="Add HTML app">＋</button><div id="htmlAddMenu" class="html-add-menu" hidden><button id="htmlPasteChoice" type="button">Paste text</button></div></div></div>
         </div>
         <div id="htmlAppGrid" class="html-app-grid"></div>
+      </section>
+      <section id="linksPanel" style="display:none">
+        <div class="links-toolbar">
+          <div><h2>🔗 Saved links</h2><p id="linksStatus" class="status">Loading saved links…</p></div>
+          <form id="linkSaveForm" class="link-save-form">
+            <input id="linkTitle" type="text" maxlength="100" placeholder="Link name" aria-label="Link name" required>
+            <input id="linkUrl" type="url" maxlength="2000" placeholder="https://example.com" aria-label="Website URL" required>
+            <button type="submit">＋ Save link</button>
+          </form>
+        </div>
+        <div id="linksGrid" class="links-grid"></div>
       </section>
       <section id="storyPanel">
         <div class="story-toolbar"><h2>📚 Story bookshelf</h2><button id="storyNew" type="button">＋ New story</button><button id="storyRefresh" type="button">Refresh</button></div>
@@ -655,6 +680,90 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         gallery.appendChild(card);
       });
     }
+
+    // Saved links live in the shared Google Drive storage, so they appear on other devices too.
+    const LINKS_FOLDER_ID = HTML_FOLDER_ID;
+    const linksGrid = document.getElementById('linksGrid');
+    const linksStatus = document.getElementById('linksStatus');
+    const linkSaveForm = document.getElementById('linkSaveForm');
+
+    function safeLinkUrl(value) {
+      try {
+        const url = new URL(value);
+        return ['http:','https:'].includes(url.protocol) ? url.href : '';
+      } catch { return ''; }
+    }
+
+    async function loadSavedLinks() {
+      linksStatus.textContent = 'Loading saved links…';
+      linksGrid.replaceChildren();
+      const data = await globalFilesRequest({action:'list',folder:LINKS_FOLDER_ID});
+      if (!data || !data.ok) {
+        linksStatus.textContent = 'Could not load links. Check the Google Drive connection.';
+        return;
+      }
+      const files = (data.files || []).filter(file => /^saved-link-[a-z0-9-]+\.json$/i.test(file.name || ''));
+      const links = [];
+      for (const file of files) {
+        const result = await globalFilesRequest({action:'getFile',fileId:file.id});
+        if (!result || !result.ok || !result.file || typeof result.file.content !== 'string') continue;
+        try {
+          const saved = JSON.parse(result.file.content);
+          const url = safeLinkUrl(saved.url || '');
+          if (url) links.push({id:file.id,title:String(saved.title || 'Saved link'),url});
+        } catch {}
+      }
+      links.sort((a,b) => a.title.localeCompare(b.title));
+      linksStatus.textContent = links.length + (links.length === 1 ? ' saved link' : ' saved links');
+      if (!links.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = 'No saved links yet. Add your first website above.';
+        linksGrid.append(empty);
+        return;
+      }
+      for (const link of links) {
+        const card = document.createElement('article'); card.className = 'saved-link';
+        const title = document.createElement('h3'); title.textContent = link.title;
+        const anchor = document.createElement('a'); anchor.href = link.url; anchor.textContent = link.url; anchor.target = '_blank'; anchor.rel = 'noopener noreferrer';
+        const actions = document.createElement('div'); actions.className = 'saved-link-actions';
+        const open = document.createElement('button'); open.type = 'button'; open.textContent = 'Open'; open.onclick = () => window.open(link.url,'_blank','noopener,noreferrer');
+        const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Delete'; remove.onclick = async () => {
+          if (!confirm('Delete "' + link.title + '"?')) return;
+          remove.disabled = true; remove.textContent = 'Deleting…';
+          const result = await globalFilesRequest({action:'delete',folder:LINKS_FOLDER_ID,fileId:link.id});
+          if (result && result.ok) loadSavedLinks();
+          else { remove.disabled = false; remove.textContent = 'Delete'; linksStatus.textContent = 'Could not delete this link.'; }
+        };
+        actions.append(open,remove); card.append(title,anchor,actions); linksGrid.append(card);
+      }
+    }
+
+    linkSaveForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const titleInput = document.getElementById('linkTitle');
+      const urlInput = document.getElementById('linkUrl');
+      const title = titleInput.value.trim();
+      const url = safeLinkUrl(urlInput.value.trim());
+      if (!title || !url) { linksStatus.textContent = 'Enter a name and a valid http or https link.'; return; }
+      const save = linkSaveForm.querySelector('button[type="submit"]');
+      save.disabled = true; save.textContent = 'Saving…'; linksStatus.textContent = 'Saving link to shared storage…';
+      try {
+        const payload = JSON.stringify({title,url});
+        const base64 = btoa(unescape(encodeURIComponent(payload)));
+        const filename = 'saved-link-' + Date.now() + '-' + Math.random().toString(36).slice(2,8) + '.json';
+        const body = new URLSearchParams();
+        body.set('file',base64); body.set('filename',filename); body.set('mimeType','application/json'); body.set('folder',LINKS_FOLDER_ID);
+        await fetch(GLOBAL_FILES_API,{method:'POST',mode:'no-cors',body});
+        titleInput.value = ''; urlInput.value = '';
+        linksStatus.textContent = 'Save request sent. Refreshing…';
+        setTimeout(loadSavedLinks,2500);
+      } catch {
+        linksStatus.textContent = 'Could not save this link.';
+      } finally {
+        save.disabled = false; save.textContent = '＋ Save link';
+      }
+    });
 
     function globalFilesRequest(params) {
       return new Promise(resolve => {
@@ -1145,6 +1254,8 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         activeTab = tab.dataset.tab;
         const fm = document.getElementById('filesManager');
         const storyPanel = document.getElementById('storyPanel');
+        const linksPanel = document.getElementById('linksPanel');
+        linksPanel.style.display = activeTab === 'links' ? 'block' : 'none';
         storyPanel.style.display = activeTab === 'storys' ? 'block' : 'none';
         const websim = document.getElementById('websimPanel');
         const toolbar = document.querySelector('.toolbar');
@@ -1157,6 +1268,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         }
         else if (activeTab === 'files') { websim.style.display = 'none'; htmlPanel.style.display = 'none'; storyPanel.style.display = 'none'; fm.style.display = 'block'; gallery.style.display = 'none'; toolbar.style.display = 'none'; imageHideControl.hidden = true; ocHideControl.hidden = true; loadGlobalFiles(filesFolderId); }
         else if (activeTab === 'html') { websim.style.display = 'none'; fm.style.display = 'none'; storyPanel.style.display = 'none'; htmlPanel.style.display = 'block'; gallery.style.display = 'none'; toolbar.style.display = 'none'; imageHideControl.hidden = true; ocHideControl.hidden = true; loadHtmlApps(); }
+        else if (activeTab === 'links') { websim.style.display = 'none'; htmlPanel.style.display = 'none'; storyPanel.style.display = 'none'; fm.style.display = 'none'; gallery.style.display = 'none'; toolbar.style.display = 'none'; imageHideControl.hidden = true; ocHideControl.hidden = true; loadSavedLinks(); }
         else if (activeTab === 'storys') { websim.style.display = 'none'; htmlPanel.style.display = 'none'; fm.style.display = 'none'; gallery.style.display = 'none'; toolbar.style.display = 'none'; imageHideControl.hidden = true; ocHideControl.hidden = true; loadStories(); }
         else { websim.style.display = 'none'; htmlPanel.style.display = 'none'; storyPanel.style.display = 'none'; fm.style.display = 'none'; gallery.style.display = 'grid'; toolbar.style.display = 'flex'; imageHideControl.hidden = activeTab !== 'images'; ocHideControl.hidden = activeTab !== 'oc'; renderTab(); }
       });
