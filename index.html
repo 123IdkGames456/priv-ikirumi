@@ -1275,7 +1275,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       if (event.key === 'ArrowRight' && storyReadIndex < selectedStoryPages.length-1) { storyReadIndex++; updateStoryReader(); }
       if (event.key === 'Escape') document.getElementById('storyReaderClose').click();
     });
-    document.addEventListener('keydown',e => { if (!document.getElementById('storyReader').classList.contains('open')) return; if (e.key==='Escape') document.getElementById('storyReaderClose').click(); if (e.key==='ArrowLeft') document.getElementById('storyPrev').click(); if (e.key==='ArrowRight') document.getElementById('storyNext').click(); });
+
 
     document.querySelectorAll('.tab').forEach(tab => {
       tab.addEventListener('click', () => {
