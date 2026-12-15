@@ -293,6 +293,30 @@
     .ai-modal-actions button{padding:10px 14px}.ai-secondary{background:#211c2b!important}
     @media(max-width:520px){.ai-choice-grid{grid-template-columns:1fr}.ai-choice-card{min-height:unset}}
 
+
+    /* Story bookshelf */
+    #storyPanel{display:none}
+    .story-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px;margin-bottom:18px;border:1px solid #493951;border-radius:18px;background:#171522}
+    .story-toolbar h2{margin:0 auto 0 0;font-size:20px}
+    .story-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:15px}
+    .story-card{padding:16px;border:1px solid #59465f;border-radius:18px;background:linear-gradient(145deg,#282035,#171522);min-width:0}
+    .story-card h3{margin:0 0 8px;overflow-wrap:anywhere}
+    .story-card p{color:#c8b7d1;font-size:13px}
+    .story-card-actions{display:flex;flex-wrap:wrap;gap:8px}
+    .story-card-actions button{flex:1;padding:10px}
+    .story-reader{position:fixed;inset:0;z-index:1200;display:none;flex-direction:column;background:#090910f7;padding:12px;gap:10px}
+    .story-reader.open{display:flex}
+    .story-reader-head,.story-reader-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+    .story-reader-head strong{flex:1;min-width:100px;text-align:center}
+    .story-page-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;border:1px solid #51435c;border-radius:16px;background:#11101a}
+    .story-page-wrap img{max-width:100%;max-height:100%;object-fit:contain}
+    .story-page-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:18px}
+    .story-page-card{padding:8px;border:1px solid #51435c;border-radius:12px;background:#1a1724}
+    .story-page-card img{width:100%;height:110px;object-fit:contain;background:#0c0b12;border-radius:8px}
+    .story-page-card p{font-size:12px;overflow-wrap:anywhere}
+    .story-page-card button{padding:7px 10px;margin:2px}
+    @media(max-width:600px){.story-toolbar{align-items:stretch}.story-toolbar h2{width:100%}.story-reader{padding:8px}.story-reader-head button,.story-reader-foot button{padding:10px}}
+
   </style>
 </head>
 <body>
@@ -313,6 +337,7 @@
       <button class="tab active" data-tab="images" type="button">Images</button>
       <button class="tab" data-tab="videos" type="button">Videos</button>
       <button class="tab" data-tab="oc" type="button">OC</button>
+      <button class="tab" data-tab="storys" type="button">Storys</button>
       <button class="tab" data-tab="websim" type="button">Websim</button>
       <button id="siteMenuButton" class="tab" type="button" aria-label="More options" title="More options">⋮</button>
     </nav>
@@ -326,10 +351,24 @@
         </div>
         <div id="htmlAppGrid" class="html-app-grid"></div>
       </section>
+      <section id="storyPanel">
+        <div class="story-toolbar"><h2>📚 Story bookshelf</h2><button id="storyNew" type="button">＋ New story</button><button id="storyRefresh" type="button">Refresh</button></div>
+        <p id="storyStatus" class="status">Loading stories…</p>
+        <div id="storyGrid" class="story-grid"></div>
+        <div id="storyPages" style="display:none">
+          <div class="story-toolbar"><button id="storyBack" type="button">← Bookshelf</button><h2 id="storySelectedTitle">Story</h2><label>Add pages <input id="storyUpload" type="file" accept="image/*" multiple></label><button id="storyRead" type="button">Read book</button></div>
+          <p id="storyPageStatus" class="status"></p><div id="storyPageList" class="story-page-list"></div>
+        </div>
+      </section>
       <div id="filesManager" style="display:none"><div class="files-toolbar"><button id="filesUp" type="button">↑ Up</button><span id="filesPath">Shared files</span><button id="newFolder" type="button">+ Folder</button><label>Add files <input id="uploadFiles" type="file" multiple></label><label class="background-upload">Set background <input id="backgroundUpload" type="file" accept="image/*"></label><button id="removeBackground" type="button">Remove background</button><span id="backgroundStatus" aria-live="polite"></span></div><p id="filesStatus">Loading…</p><div id="uploadProgress" aria-live="polite"><span id="uploadProgressText">Preparing upload…</span><div id="uploadProgressTrack"><div id="uploadProgressBar"></div></div></div><div id="filesList" class="file-list"></div></div><div class="gallery" id="gallery"></div>
     </section>
   </main>
 
+  <div id="storyReader" class="story-reader" aria-hidden="true">
+    <div class="story-reader-head"><button id="storyReaderClose" type="button">✕ Close</button><strong id="storyReaderTitle">Story</strong><span id="storyReaderCount">Page 1 / 1</span></div>
+    <div class="story-page-wrap"><img id="storyReaderImage" alt="Story page"></div>
+    <div class="story-reader-foot"><button id="storyPrev" type="button">← Previous</button><span id="storyReaderName"></span><button id="storyNext" type="button">Next →</button></div>
+  </div>
   <div id="htmlAppViewer" class="html-app-viewer" aria-hidden="true">
     <div class="html-viewer-bar"><strong id="htmlViewerTitle">HTML app</strong><div><button id="htmlViewerOpen" type="button">Open in new tab</button><button id="htmlViewerClose" type="button">Close app</button></div></div>
     <iframe id="htmlViewerFrame" title="HTML app preview" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe>
@@ -964,6 +1003,140 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       if (!htmlAddMenu.hidden && !htmlAddMenu.contains(event.target) && event.target.id !== 'htmlAddButton') htmlAddMenu.hidden = true;
     });
 
+
+    // Stories are stored in a dedicated Google Drive folder.
+    let storyRootId = null;
+    let selectedStory = null;
+    let selectedStoryPages = [];
+    let storyReadIndex = 0;
+    const storyOrderKey = id => 'privateGalleryStoryOrder_' + id;
+    function orderedStoryPages(files, storyId) {
+      const saved = JSON.parse(localStorage.getItem(storyOrderKey(storyId)) || '[]');
+      return files.slice().sort((a,b) => {
+        const ai = saved.indexOf(a.id), bi = saved.indexOf(b.id);
+        if (ai < 0 && bi < 0) return (a.name || '').localeCompare(b.name || '');
+        if (ai < 0) return 1; if (bi < 0) return -1; return ai - bi;
+      });
+    }
+    async function ensureStoryRoot() {
+      const root = await globalFilesRequest({action:'list',folder:GLOBAL_FILES_ROOT});
+      if (!root || !root.ok) throw new Error('Could not connect to the file storage.');
+      let folder = (root.folders || []).find(x => (x.name || '').toLowerCase() === 'storys');
+      if (!folder) {
+        const made = await globalFilesRequest({action:'createFolder',folder:GLOBAL_FILES_ROOT,name:'Storys'});
+        if (!made || !made.ok) throw new Error('Could not create the Storys folder.');
+        const again = await globalFilesRequest({action:'list',folder:GLOBAL_FILES_ROOT});
+        folder = (again && again.folders || []).find(x => (x.name || '').toLowerCase() === 'storys');
+      }
+      if (!folder) throw new Error('Storys folder was not returned by Drive.');
+      storyRootId = folder.id;
+    }
+    async function loadStories() {
+      const statusEl = document.getElementById('storyStatus');
+      statusEl.textContent = 'Loading bookshelf…';
+      document.getElementById('storyPages').style.display = 'none';
+      document.getElementById('storyGrid').style.display = 'grid';
+      try {
+        await ensureStoryRoot();
+        const data = await globalFilesRequest({action:'list',folder:storyRootId});
+        if (!data || !data.ok) throw new Error('Could not load stories.');
+        const grid = document.getElementById('storyGrid'); grid.replaceChildren();
+        statusEl.textContent = (data.folders || []).length + ' stories';
+        if (!(data.folders || []).length) { statusEl.textContent = 'No stories yet. Press New story to create your first book.'; return; }
+        for (const story of data.folders) {
+          const contents = await globalFilesRequest({action:'list',folder:story.id});
+          const pages = (contents && contents.files || []).filter(f => (f.mimeType || '').startsWith('image/'));
+          const card = document.createElement('article'); card.className = 'story-card';
+          const title = document.createElement('h3'); title.textContent = story.name;
+          const count = document.createElement('p'); count.textContent = pages.length + ' page(s)';
+          const actions = document.createElement('div'); actions.className = 'story-card-actions';
+          const open = document.createElement('button'); open.textContent = 'Open book'; open.onclick = () => openStory(story);
+          actions.append(open); card.append(title,count,actions); grid.append(card);
+        }
+      } catch (e) { statusEl.textContent = e.message || 'Could not load bookshelf.'; }
+    }
+    async function openStory(story) {
+      selectedStory = story;
+      document.getElementById('storySelectedTitle').textContent = story.name;
+      document.getElementById('storyGrid').style.display = 'none';
+      document.getElementById('storyPages').style.display = 'block';
+      await loadStoryPages();
+    }
+    async function loadStoryPages() {
+      const statusEl = document.getElementById('storyPageStatus');
+      statusEl.textContent = 'Loading pages…';
+      const data = await globalFilesRequest({action:'list',folder:selectedStory.id});
+      if (!data || !data.ok) { statusEl.textContent = 'Could not load this story.'; return; }
+      selectedStoryPages = orderedStoryPages((data.files || []).filter(f => (f.mimeType || '').startsWith('image/')), selectedStory.id);
+      statusEl.textContent = selectedStoryPages.length + ' page(s). Use the arrows to change page order.';
+      const list = document.getElementById('storyPageList'); list.replaceChildren();
+      selectedStoryPages.forEach((file,index) => {
+        const card = document.createElement('div'); card.className = 'story-page-card';
+        const img = document.createElement('img'); img.loading = 'lazy'; img.alt = file.name; img.src = 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(file.id) + '&sz=w700';
+        const name = document.createElement('p'); name.textContent = (index+1) + '. ' + file.name;
+        const up = document.createElement('button'); up.textContent = '↑'; up.disabled = index === 0; up.title = 'Move page earlier'; up.onclick = () => moveStoryPage(index,-1);
+        const down = document.createElement('button'); down.textContent = '↓'; down.disabled = index === selectedStoryPages.length-1; down.title = 'Move page later'; down.onclick = () => moveStoryPage(index,1);
+        card.append(img,name,up,down); list.append(card);
+      });
+    }
+    function moveStoryPage(index,delta) {
+      const next = index + delta; if (next < 0 || next >= selectedStoryPages.length) return;
+      const ids = selectedStoryPages.map(f => f.id); [ids[index],ids[next]] = [ids[next],ids[index]];
+      localStorage.setItem(storyOrderKey(selectedStory.id),JSON.stringify(ids));
+      loadStoryPages();
+    }
+    async function uploadStoryPages(files) {
+      const statusEl = document.getElementById('storyPageStatus');
+      const selected = Array.from(files || []).filter(f => f.type.startsWith('image/'));
+      if (!selected.length) { statusEl.textContent = 'Choose image pages.'; return; }
+      let done = 0, failed = 0;
+      for (const file of selected) {
+        if (file.size > 15 * 1024 * 1024) { failed++; continue; }
+        try {
+          const base64 = await new Promise((resolve,reject) => {
+            const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1] || ''); reader.onerror = () => reject(new Error('Read failed')); reader.readAsDataURL(file);
+          });
+          const body = new URLSearchParams(); body.set('file',base64); body.set('filename',file.name); body.set('mimeType',file.type); body.set('folder',selectedStory.id);
+          await fetch(GLOBAL_FILES_API,{method:'POST',mode:'no-cors',body}); done++;
+        } catch { failed++; }
+      }
+      document.getElementById('storyUpload').value = '';
+      statusEl.textContent = done + ' upload request(s) sent' + (failed ? ' · ' + failed + ' skipped/failed (15 MB max each)' : '') + '. Refreshing…';
+      setTimeout(loadStoryPages,2500);
+    }
+    function openStoryReader() {
+      if (!selectedStoryPages.length) { document.getElementById('storyPageStatus').textContent = 'Add some image pages first.'; return; }
+      storyReadIndex = 0; updateStoryReader();
+      const reader = document.getElementById('storyReader'); reader.classList.add('open'); reader.setAttribute('aria-hidden','false');
+    }
+    function updateStoryReader() {
+      const file = selectedStoryPages[storyReadIndex]; if (!file) return;
+      document.getElementById('storyReaderTitle').textContent = selectedStory.name;
+      document.getElementById('storyReaderImage').src = 'https://drive.google.com/uc?export=view&id=' + encodeURIComponent(file.id);
+      document.getElementById('storyReaderImage').onerror = () => { document.getElementById('storyReaderImage').src = 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(file.id) + '&sz=w2000'; };
+      document.getElementById('storyReaderName').textContent = file.name || '';
+      document.getElementById('storyReaderCount').textContent = 'Page ' + (storyReadIndex+1) + ' / ' + selectedStoryPages.length;
+      document.getElementById('storyPrev').disabled = storyReadIndex === 0;
+      document.getElementById('storyNext').disabled = storyReadIndex === selectedStoryPages.length-1;
+    }
+    document.getElementById('storyNew').onclick = async () => {
+      const name = prompt('What is the story called?'); if (!name || !name.trim()) return;
+      try {
+        await ensureStoryRoot();
+        const result = await globalFilesRequest({action:'createFolder',folder:storyRootId,name:name.trim()});
+        if (!result || !result.ok) throw new Error('Could not create the story.');
+        loadStories();
+      } catch(e) { document.getElementById('storyStatus').textContent = e.message || 'Could not create story.'; }
+    };
+    document.getElementById('storyRefresh').onclick = loadStories;
+    document.getElementById('storyBack').onclick = () => { selectedStory = null; loadStories(); };
+    document.getElementById('storyUpload').onchange = e => uploadStoryPages(e.target.files);
+    document.getElementById('storyRead').onclick = openStoryReader;
+    document.getElementById('storyReaderClose').onclick = () => { const r=document.getElementById('storyReader'); r.classList.remove('open'); r.setAttribute('aria-hidden','true'); };
+    document.getElementById('storyPrev').onclick = () => { if (storyReadIndex>0) { storyReadIndex--; updateStoryReader(); } };
+    document.getElementById('storyNext').onclick = () => { if (storyReadIndex<selectedStoryPages.length-1) { storyReadIndex++; updateStoryReader(); } };
+    document.addEventListener('keydown',e => { if (!document.getElementById('storyReader').classList.contains('open')) return; if (e.key==='Escape') document.getElementById('storyReaderClose').click(); if (e.key==='ArrowLeft') document.getElementById('storyPrev').click(); if (e.key==='ArrowRight') document.getElementById('storyNext').click(); });
+
     document.querySelectorAll('.tab').forEach(tab => {
       tab.addEventListener('click', () => {
         if (!tab.dataset.tab) return;
@@ -971,6 +1144,8 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         tab.classList.add('active');
         activeTab = tab.dataset.tab;
         const fm = document.getElementById('filesManager');
+        const storyPanel = document.getElementById('storyPanel');
+        storyPanel.style.display = activeTab === 'storys' ? 'block' : 'none';
         const websim = document.getElementById('websimPanel');
         const toolbar = document.querySelector('.toolbar');
         websim.style.display = activeTab === 'websim' ? 'block' : 'none';
@@ -978,11 +1153,12 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         if (activeTab === 'websim') {
           const frame = document.getElementById('websimFrame');
           frame.src = 'https://websim.com/@IkirumiManGuy/privet-storage/14';
-          fm.style.display = 'none'; htmlPanel.style.display = 'none'; gallery.style.display = 'none'; toolbar.style.display = 'none'; imageHideControl.hidden = true; ocHideControl.hidden = true;
+          fm.style.display = 'none'; htmlPanel.style.display = 'none'; storyPanel.style.display = 'none'; gallery.style.display = 'none'; toolbar.style.display = 'none'; imageHideControl.hidden = true; ocHideControl.hidden = true;
         }
-        else if (activeTab === 'files') { websim.style.display = 'none'; htmlPanel.style.display = 'none'; fm.style.display = 'block'; gallery.style.display = 'none'; toolbar.style.display = 'none'; imageHideControl.hidden = true; ocHideControl.hidden = true; loadGlobalFiles(filesFolderId); }
-        else if (activeTab === 'html') { websim.style.display = 'none'; fm.style.display = 'none'; htmlPanel.style.display = 'block'; gallery.style.display = 'none'; toolbar.style.display = 'none'; imageHideControl.hidden = true; ocHideControl.hidden = true; loadHtmlApps(); }
-        else { websim.style.display = 'none'; htmlPanel.style.display = 'none'; fm.style.display = 'none'; gallery.style.display = 'grid'; toolbar.style.display = 'flex'; imageHideControl.hidden = activeTab !== 'images'; ocHideControl.hidden = activeTab !== 'oc'; renderTab(); }
+        else if (activeTab === 'files') { websim.style.display = 'none'; htmlPanel.style.display = 'none'; storyPanel.style.display = 'none'; fm.style.display = 'block'; gallery.style.display = 'none'; toolbar.style.display = 'none'; imageHideControl.hidden = true; ocHideControl.hidden = true; loadGlobalFiles(filesFolderId); }
+        else if (activeTab === 'html') { websim.style.display = 'none'; fm.style.display = 'none'; storyPanel.style.display = 'none'; htmlPanel.style.display = 'block'; gallery.style.display = 'none'; toolbar.style.display = 'none'; imageHideControl.hidden = true; ocHideControl.hidden = true; loadHtmlApps(); }
+        else if (activeTab === 'storys') { websim.style.display = 'none'; htmlPanel.style.display = 'none'; fm.style.display = 'none'; gallery.style.display = 'none'; toolbar.style.display = 'none'; imageHideControl.hidden = true; ocHideControl.hidden = true; loadStories(); }
+        else { websim.style.display = 'none'; htmlPanel.style.display = 'none'; storyPanel.style.display = 'none'; fm.style.display = 'none'; gallery.style.display = 'grid'; toolbar.style.display = 'flex'; imageHideControl.hidden = activeTab !== 'images'; ocHideControl.hidden = activeTab !== 'oc'; renderTab(); }
       });
     });
   </script>
