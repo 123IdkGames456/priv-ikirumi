@@ -310,12 +310,21 @@
     .story-reader-head strong{flex:1;min-width:100px;text-align:center}
     .story-page-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;border:1px solid #51435c;border-radius:16px;background:#11101a}
     .story-page-wrap img{max-width:100%;max-height:100%;object-fit:contain}
-    .story-page-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:18px}
-    .story-page-card{padding:8px;border:1px solid #51435c;border-radius:12px;background:#1a1724}
-    .story-page-card img{width:100%;height:110px;object-fit:contain;background:#0c0b12;border-radius:8px}
-    .story-page-card p{font-size:12px;overflow-wrap:anywhere}
-    .story-page-card button{padding:7px 10px;margin:2px}
-    @media(max-width:600px){.story-toolbar{align-items:stretch}.story-toolbar h2{width:100%}.story-reader{padding:8px}.story-reader-head button,.story-reader-foot button{padding:10px}}
+    .story-page-list{display:flex;flex-direction:column;gap:8px;margin-top:18px}
+    .story-page-card{display:flex;align-items:center;gap:12px;padding:9px 12px;border:1px solid #51435c;border-radius:12px;background:#1a1724;min-width:0}
+    .story-page-card img{width:58px;height:76px;flex:0 0 58px;object-fit:contain;background:#0c0b12;border-radius:7px}
+    .story-page-card p{flex:1;min-width:0;font-size:13px;overflow-wrap:anywhere}
+    .story-page-card button{padding:8px 12px;margin:2px}
+    .story-reader{padding:0;gap:0;background:#07070dfc}
+    .story-reader-head{padding:12px 18px;background:#11101bdc;border-bottom:1px solid #51435c;z-index:2}
+    .story-page-wrap{border:0;border-radius:0;background:#07070d;flex:1}
+    .story-page-wrap img{width:100%;height:100%;object-fit:contain}
+    .story-reader-foot{padding:12px 18px;background:#11101bdc;border-top:1px solid #51435c;z-index:2}
+    .story-page-jump{position:fixed;left:50%;bottom:12px;transform:translate(-50%,calc(100% + 20px));opacity:0;pointer-events:none;transition:transform .2s,opacity .2s;z-index:5;display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid #62536d;border-radius:14px;background:#171522f2;box-shadow:0 4px 24px #0009}
+    .story-reader.show-page-jump .story-page-jump,.story-page-jump:focus-within{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+    .story-page-jump input{width:105px;padding:9px;border:1px solid #62536d;border-radius:9px;background:#0c0b14;color:#fff;text-align:center}
+    @media(hover:none),(max-width:700px){.story-page-jump{position:static;transform:none;opacity:1;pointer-events:auto;box-shadow:none}.story-reader-foot{padding-bottom:calc(12px + env(safe-area-inset-bottom));flex-wrap:wrap}.story-page-jump input{width:90px}}
+    @media(max-width:600px){.story-toolbar{align-items:stretch}.story-toolbar h2{width:100%}.story-reader-head button,.story-reader-foot button{padding:10px}.story-page-card{gap:8px;padding:8px}.story-page-card img{width:48px;height:64px;flex-basis:48px}.story-page-card button{padding:8px}}
 
     /* Saved links */
     .links-toolbar{display:flex;flex-direction:column;gap:14px;padding:18px;margin-bottom:20px;border:1px solid #493951;border-radius:20px;background:#171522eF}
@@ -392,7 +401,9 @@
   <div id="storyReader" class="story-reader" aria-hidden="true">
     <div class="story-reader-head"><button id="storyReaderClose" type="button">✕ Close</button><strong id="storyReaderTitle">Story</strong><span id="storyReaderCount">Page 1 / 1</span></div>
     <div class="story-page-wrap"><img id="storyReaderImage" alt="Story page"></div>
-    <div class="story-reader-foot"><button id="storyPrev" type="button">← Previous</button><span id="storyReaderName"></span><button id="storyNext" type="button">Next →</button></div>
+    <div class="story-reader-foot"><button id="storyPrev" type="button" aria-label="Previous page">←</button><span id="storyReaderName"></span><button id="storyNext" type="button" aria-label="Next page">→</button>
+      <label class="story-page-jump"><span>Go to page</span><input id="storyPageJump" type="number" min="1" step="1" inputmode="numeric" placeholder="Page number" aria-label="Go to page"><span id="storyJumpTotal">/ 1</span></label>
+    </div>
   </div>
   <div id="htmlAppViewer" class="html-app-viewer" aria-hidden="true">
     <div class="html-viewer-bar"><strong id="htmlViewerTitle">HTML app</strong><div><button id="htmlViewerOpen" type="button">Open in new tab</button><button id="htmlViewerClose" type="button">Close app</button></div></div>
@@ -1119,6 +1130,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
     let selectedStoryPages = [];
     let storyReadIndex = 0;
     const storyOrderKey = id => 'privateGalleryStoryOrder_' + id;
+    const storyReadPositionKey = id => 'privateGalleryStoryReadPosition_' + id;
     function orderedStoryPages(files, storyId) {
       const saved = JSON.parse(localStorage.getItem(storyOrderKey(storyId)) || '[]');
       return files.slice().sort((a,b) => {
@@ -1177,12 +1189,12 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       const data = await globalFilesRequest({action:'list',folder:selectedStory.id});
       if (!data || !data.ok) { statusEl.textContent = 'Could not load this story.'; return; }
       selectedStoryPages = orderedStoryPages((data.files || []).filter(f => (f.mimeType || '').startsWith('image/')), selectedStory.id);
-      statusEl.textContent = selectedStoryPages.length + ' page(s). Use the arrows to change page order.';
+      statusEl.textContent = selectedStoryPages.length + ' page(s). Edit the order here, or press Read book.';
       const list = document.getElementById('storyPageList'); list.replaceChildren();
       selectedStoryPages.forEach((file,index) => {
         const card = document.createElement('div'); card.className = 'story-page-card';
-        const img = document.createElement('img'); img.loading = 'lazy'; img.alt = file.name; img.src = 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(file.id) + '&sz=w700';
-        const name = document.createElement('p'); name.textContent = (index+1) + '. ' + file.name;
+        const img = document.createElement('img'); img.loading = 'lazy'; img.alt = 'Preview of page ' + (index+1); img.src = 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(file.id) + '&sz=w300';
+        const name = document.createElement('p'); name.textContent = 'Page ' + (index+1) + ' · ' + file.name;
         const up = document.createElement('button'); up.textContent = '↑'; up.disabled = index === 0; up.title = 'Move page earlier'; up.onclick = () => moveStoryPage(index,-1);
         const down = document.createElement('button'); down.textContent = '↓'; down.disabled = index === selectedStoryPages.length-1; down.title = 'Move page later'; down.onclick = () => moveStoryPage(index,1);
         card.append(img,name,up,down); list.append(card);
@@ -1215,7 +1227,9 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
     }
     function openStoryReader() {
       if (!selectedStoryPages.length) { document.getElementById('storyPageStatus').textContent = 'Add some image pages first.'; return; }
-      storyReadIndex = 0; updateStoryReader();
+      const savedPage = Number(localStorage.getItem(storyReadPositionKey(selectedStory.id)) || 1);
+      storyReadIndex = Math.max(0,Math.min(selectedStoryPages.length-1,(Number.isFinite(savedPage) ? savedPage : 1)-1));
+      updateStoryReader();
       const reader = document.getElementById('storyReader'); reader.classList.add('open'); reader.setAttribute('aria-hidden','false');
     }
     function updateStoryReader() {
@@ -1227,6 +1241,10 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       document.getElementById('storyReaderCount').textContent = 'Page ' + (storyReadIndex+1) + ' / ' + selectedStoryPages.length;
       document.getElementById('storyPrev').disabled = storyReadIndex === 0;
       document.getElementById('storyNext').disabled = storyReadIndex === selectedStoryPages.length-1;
+      localStorage.setItem(storyReadPositionKey(selectedStory.id),String(storyReadIndex+1));
+      const jump = document.getElementById('storyPageJump');
+      jump.max = String(selectedStoryPages.length); jump.value = String(storyReadIndex+1);
+      document.getElementById('storyJumpTotal').textContent = '/ ' + selectedStoryPages.length;
     }
     document.getElementById('storyNew').onclick = async () => {
       const name = prompt('What is the story called?'); if (!name || !name.trim()) return;
@@ -1244,6 +1262,30 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
     document.getElementById('storyReaderClose').onclick = () => { const r=document.getElementById('storyReader'); r.classList.remove('open'); r.setAttribute('aria-hidden','true'); };
     document.getElementById('storyPrev').onclick = () => { if (storyReadIndex>0) { storyReadIndex--; updateStoryReader(); } };
     document.getElementById('storyNext').onclick = () => { if (storyReadIndex<selectedStoryPages.length-1) { storyReadIndex++; updateStoryReader(); } };
+    document.getElementById('storyPageJump').addEventListener('change',event => {
+      const requested = Number(event.target.value);
+      if (!Number.isInteger(requested) || requested < 1 || requested > selectedStoryPages.length) {
+        event.target.value = String(storyReadIndex+1);
+        return;
+      }
+      storyReadIndex = requested-1; updateStoryReader();
+    });
+    document.getElementById('storyReader').addEventListener('mousemove',event => {
+      const reader = document.getElementById('storyReader');
+      reader.classList.toggle('show-page-jump',window.innerHeight-event.clientY < 110);
+    });
+    document.getElementById('storyReader').addEventListener('mouseleave',() => document.getElementById('storyReader').classList.remove('show-page-jump'));
+    document.addEventListener('keydown',event => {
+      const reader = document.getElementById('storyReader');
+      if (!reader.classList.contains('open')) return;
+      if (event.target && event.target.id === 'storyPageJump') {
+        if (event.key === 'Enter') { event.preventDefault(); event.target.blur(); }
+        return;
+      }
+      if (event.key === 'ArrowLeft' && storyReadIndex > 0) { storyReadIndex--; updateStoryReader(); }
+      if (event.key === 'ArrowRight' && storyReadIndex < selectedStoryPages.length-1) { storyReadIndex++; updateStoryReader(); }
+      if (event.key === 'Escape') document.getElementById('storyReaderClose').click();
+    });
     document.addEventListener('keydown',e => { if (!document.getElementById('storyReader').classList.contains('open')) return; if (e.key==='Escape') document.getElementById('storyReaderClose').click(); if (e.key==='ArrowLeft') document.getElementById('storyPrev').click(); if (e.key==='ArrowRight') document.getElementById('storyNext').click(); });
 
     document.querySelectorAll('.tab').forEach(tab => {
