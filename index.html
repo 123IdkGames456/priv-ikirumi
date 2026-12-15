@@ -390,7 +390,7 @@
         <p id="storyStatus" class="status">Loading stories…</p>
         <div id="storyGrid" class="story-grid"></div>
         <div id="storyPages" style="display:none">
-          <div class="story-toolbar"><button id="storyBack" type="button">← Bookshelf</button><h2 id="storySelectedTitle">Story</h2><label>Add pages <input id="storyUpload" type="file" accept="image/*" multiple></label><button id="storyRead" type="button">Read book</button></div>
+          <div class="story-toolbar"><button id="storyBack" type="button">← Bookshelf</button><h2 id="storySelectedTitle">Story</h2><label>Add pages <input id="storyUpload" type="file" accept="image/*" multiple></label><button id="storyOpenDrive" type="button">Rename pages in Drive</button><button id="storyRead" type="button">Read book</button></div>
           <p id="storyPageStatus" class="status"></p><div id="storyPageList" class="story-page-list"></div>
         </div>
       </section>
@@ -1129,15 +1129,11 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
     let selectedStory = null;
     let selectedStoryPages = [];
     let storyReadIndex = 0;
-    const storyOrderKey = id => 'privateGalleryStoryOrder_' + id;
     const storyReadPositionKey = id => 'privateGalleryStoryReadPosition_' + id;
-    function orderedStoryPages(files, storyId) {
-      const saved = JSON.parse(localStorage.getItem(storyOrderKey(storyId)) || '[]');
-      return files.slice().sort((a,b) => {
-        const ai = saved.indexOf(a.id), bi = saved.indexOf(b.id);
-        if (ai < 0 && bi < 0) return (a.name || '').localeCompare(b.name || '');
-        if (ai < 0) return 1; if (bi < 0) return -1; return ai - bi;
-      });
+    function orderedStoryPages(files) {
+      return files.slice().sort((a,b) =>
+        (a.name || '').localeCompare(b.name || '', undefined, {numeric:true, sensitivity:'base'})
+      );
     }
     async function ensureStoryRoot() {
       const root = await globalFilesRequest({action:'list',folder:GLOBAL_FILES_ROOT});
@@ -1188,23 +1184,15 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       statusEl.textContent = 'Loading pages…';
       const data = await globalFilesRequest({action:'list',folder:selectedStory.id});
       if (!data || !data.ok) { statusEl.textContent = 'Could not load this story.'; return; }
-      selectedStoryPages = orderedStoryPages((data.files || []).filter(f => (f.mimeType || '').startsWith('image/')), selectedStory.id);
-      statusEl.textContent = selectedStoryPages.length + ' page(s). Edit the order here, or press Read book.';
+      selectedStoryPages = orderedStoryPages((data.files || []).filter(f => (f.mimeType || '').startsWith('image/')));
+      statusEl.textContent = selectedStoryPages.length + ' page(s). Pages are sorted alphabetically by filename. Rename files in Google Drive to change their order.';
       const list = document.getElementById('storyPageList'); list.replaceChildren();
       selectedStoryPages.forEach((file,index) => {
         const card = document.createElement('div'); card.className = 'story-page-card';
         const img = document.createElement('img'); img.loading = 'lazy'; img.alt = 'Preview of page ' + (index+1); img.src = 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(file.id) + '&sz=w300';
         const name = document.createElement('p'); name.textContent = 'Page ' + (index+1) + ' · ' + file.name;
-        const up = document.createElement('button'); up.textContent = '↑'; up.disabled = index === 0; up.title = 'Move page earlier'; up.onclick = () => moveStoryPage(index,-1);
-        const down = document.createElement('button'); down.textContent = '↓'; down.disabled = index === selectedStoryPages.length-1; down.title = 'Move page later'; down.onclick = () => moveStoryPage(index,1);
-        card.append(img,name,up,down); list.append(card);
+        card.append(img,name); list.append(card);
       });
-    }
-    function moveStoryPage(index,delta) {
-      const next = index + delta; if (next < 0 || next >= selectedStoryPages.length) return;
-      const ids = selectedStoryPages.map(f => f.id); [ids[index],ids[next]] = [ids[next],ids[index]];
-      localStorage.setItem(storyOrderKey(selectedStory.id),JSON.stringify(ids));
-      loadStoryPages();
     }
     async function uploadStoryPages(files) {
       const statusEl = document.getElementById('storyPageStatus');
@@ -1256,6 +1244,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       } catch(e) { document.getElementById('storyStatus').textContent = e.message || 'Could not create story.'; }
     };
     document.getElementById('storyRefresh').onclick = loadStories;
+    document.getElementById('storyOpenDrive').onclick = () => window.open('https://drive.google.com/drive/folders/' + encodeURIComponent(selectedStory.id), '_blank', 'noopener');
     document.getElementById('storyBack').onclick = () => { selectedStory = null; loadStories(); };
     document.getElementById('storyUpload').onchange = e => uploadStoryPages(e.target.files);
     document.getElementById('storyRead').onclick = openStoryReader;
