@@ -832,8 +832,9 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       try {
         await loadSavedLinks();
         const data = await globalFilesRequest({action:'list',folder:LINKS_FOLDER_ID});
-        if (!data || !data.ok) throw new Error('Could not read saved links from Google Drive.');
-        const files = (data.files || []).filter(file => /^saved-link-[a-z0-9-]+\.(json|txt)$/i.test(file.name || ''));
+        const files = data && data.ok
+          ? (data.files || []).filter(file => /^saved-link-[a-z0-9-]+\.(json|txt)$/i.test(file.name || ''))
+          : [];
         const rows = readLocalLinks().map(item => String(item.title || 'Saved link') + '\n' + item.url);
         const exportedUrls = new Set(rows.map(row => row.split('\n').slice(1).join('\n').trim()));
         for (const file of files) {
