@@ -390,7 +390,7 @@
         <p id="storyStatus" class="status">Loading stories…</p>
         <div id="storyGrid" class="story-grid"></div>
         <div id="storyPages" style="display:none">
-          <div class="story-toolbar"><button id="storyBack" type="button">← Bookshelf</button><h2 id="storySelectedTitle">Story</h2><label>Add pages <input id="storyUpload" type="file" accept="image/*" multiple></label><button id="storyOpenDrive" type="button">Rename pages in Drive</button><button id="storyRead" type="button">Read book</button></div>
+          <div class="story-toolbar"><button id="storyBack" type="button">← Bookshelf</button><h2 id="storySelectedTitle">Story</h2><label>Add pages <input id="storyUpload" type="file" accept="image/*" multiple></label><button id="storyOpenDrive" type="button">Rename pages in Drive</button><button id="storyCopyLinks" type="button">Copy story links</button><button id="storyRead" type="button">Read book</button></div>
           <p id="storyPageStatus" class="status"></p><div id="storyPageList" class="story-page-list"></div>
         </div>
       </section>
@@ -606,6 +606,38 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       if (event.key === 'ArrowRight') stepViewer(1);
     });
 
+    function directDriveFileUrl(file) {
+      if (file && file.id) return 'https://drive.google.com/uc?export=download&id=' + encodeURIComponent(file.id);
+      return (file && (file.downloadUrl || file.url || file.previewUrl)) || '';
+    }
+
+    async function copyShareText(value, statusElement) {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(value);
+        } else {
+          const field = document.createElement('textarea');
+          field.value = value;
+          field.style.position = 'fixed';
+          field.style.opacity = '0';
+          document.body.appendChild(field);
+          field.select();
+          const copied = document.execCommand('copy');
+          field.remove();
+          if (!copied) throw new Error('Copy was blocked');
+        }
+        if (statusElement) statusElement.textContent = 'Link copied. Make sure the Drive file is shared with anyone who needs to open it.';
+      } catch (error) {
+        if (statusElement) statusElement.textContent = 'Could not copy automatically. Open the item and copy its direct URL.';
+      }
+    }
+
+    function storyShareText(story, pages) {
+      const lines = ['Story: ' + (story.name || 'Untitled'), 'Pages in reading order:'];
+      pages.forEach((file, index) => lines.push('Page ' + (index + 1) + ' (' + (file.name || 'image') + '): ' + directDriveFileUrl(file)));
+      return lines.join('\\n');
+    }
+
     function renderTab() {
       if (!galleryData) return;
       let files = [];
@@ -688,6 +720,16 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         name.className = 'name';
         name.textContent = file.name || 'Untitled';
         card.appendChild(name);
+
+        const shareActions = document.createElement('div');
+        shareActions.className = 'file-actions';
+        shareActions.style.padding = '0 12px 12px';
+        const copyLink = document.createElement('button');
+        copyLink.type = 'button';
+        copyLink.textContent = 'Copy direct link';
+        copyLink.onclick = () => copyShareText(directDriveFileUrl(file), status);
+        shareActions.appendChild(copyLink);
+        card.appendChild(shareActions);
         gallery.appendChild(card);
       });
     }
@@ -1168,7 +1210,9 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
           const count = document.createElement('p'); count.textContent = pages.length + ' page(s)';
           const actions = document.createElement('div'); actions.className = 'story-card-actions';
           const open = document.createElement('button'); open.textContent = 'Open book'; open.onclick = () => openStory(story);
-          actions.append(open); card.append(title,count,actions); grid.append(card);
+          const copy = document.createElement('button'); copy.textContent = 'Copy story links';
+          copy.onclick = () => copyShareText(storyShareText(story, orderedStoryPages(pages)), statusEl);
+          actions.append(open,copy); card.append(title,count,actions); grid.append(card);
         }
       } catch (e) { statusEl.textContent = e.message || 'Could not load bookshelf.'; }
     }
@@ -1191,7 +1235,9 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         const card = document.createElement('div'); card.className = 'story-page-card';
         const img = document.createElement('img'); img.loading = 'lazy'; img.alt = 'Preview of page ' + (index+1); img.src = 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(file.id) + '&sz=w300';
         const name = document.createElement('p'); name.textContent = 'Page ' + (index+1) + ' · ' + file.name;
-        card.append(img,name); list.append(card);
+        const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Copy direct link';
+        copy.onclick = () => copyShareText(directDriveFileUrl(file), statusEl);
+        card.append(img,name,copy); list.append(card);
       });
     }
     async function uploadStoryPages(files) {
@@ -1245,6 +1291,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
     };
     document.getElementById('storyRefresh').onclick = loadStories;
     document.getElementById('storyOpenDrive').onclick = () => window.open('https://drive.google.com/drive/folders/' + encodeURIComponent(selectedStory.id), '_blank', 'noopener');
+    document.getElementById('storyCopyLinks').onclick = () => copyShareText(storyShareText(selectedStory, selectedStoryPages), document.getElementById('storyPageStatus'));
     document.getElementById('storyBack').onclick = () => { selectedStory = null; loadStories(); };
     document.getElementById('storyUpload').onchange = e => uploadStoryPages(e.target.files);
     document.getElementById('storyRead').onclick = openStoryReader;
