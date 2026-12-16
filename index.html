@@ -706,16 +706,28 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       } catch { return ''; }
     }
 
+    const LOCAL_LINKS_KEY = 'privIkirumiSavedLinksV1';
+    function readLocalLinks() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(LOCAL_LINKS_KEY) || '[]');
+        return Array.isArray(saved) ? saved.filter(item => item && safeLinkUrl(item.url)).map(item => ({
+          id:String(item.id || ''), title:String(item.title || 'Saved link'), url:safeLinkUrl(item.url), local:true
+        })) : [];
+      } catch { return []; }
+    }
+    function writeLocalLinks(links) {
+      localStorage.setItem(LOCAL_LINKS_KEY, JSON.stringify(links));
+    }
+
     async function loadSavedLinks() {
       linksStatus.textContent = 'Loading saved links…';
       linksGrid.replaceChildren();
+      const localLinks = readLocalLinks();
       const data = await globalFilesRequest({action:'list',folder:LINKS_FOLDER_ID});
-      if (!data || !data.ok) {
-        linksStatus.textContent = 'Could not load links. Check the Google Drive connection.';
-        return;
-      }
-      const files = (data.files || []).filter(file => /^saved-link-[a-z0-9-]+\.(json|txt)$/i.test(file.name || ''));
-      const links = [];
+      const files = data && data.ok
+        ? (data.files || []).filter(file => /^saved-link-[a-z0-9-]+\.(json|txt)$/i.test(file.name || ''))
+        : [];
+      const links = [...localLinks];
       for (const file of files) {
         const result = await globalFilesRequest({action:'getFile',fileId:file.id});
         if (!result || !result.ok || !result.file || typeof result.file.content !== 'string') continue;
@@ -731,16 +743,22 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
           if (url) links.push({id:file.id,title:String(saved.title || 'Saved link'),url});
         } catch {}
       }
-      links.sort((a,b) => a.title.localeCompare(b.title));
-      linksStatus.textContent = links.length + (links.length === 1 ? ' saved link' : ' saved links');
-      if (!links.length) {
+      const uniqueLinks = [];
+      const seenUrls = new Set();
+      for (const link of links) {
+        if (!seenUrls.has(link.url)) { seenUrls.add(link.url); uniqueLinks.push(link); }
+      }
+      uniqueLinks.sort((a,b) => a.title.localeCompare(b.title));
+      linksStatus.textContent = uniqueLinks.length + (uniqueLinks.length === 1 ? ' saved link' : ' saved links') +
+        (data && data.ok ? ' · Google Drive connected' : ' · showing this browser’s saved copy; Google Drive could not be reached');
+      if (!uniqueLinks.length) {
         const empty = document.createElement('div');
         empty.className = 'empty';
         empty.textContent = 'No saved links yet. Add your first website above.';
         linksGrid.append(empty);
         return;
       }
-      for (const link of links) {
+      for (const link of uniqueLinks) {
         const card = document.createElement('article'); card.className = 'saved-link';
         const title = document.createElement('h3'); title.textContent = link.title;
         const anchor = document.createElement('a'); anchor.href = link.url; anchor.textContent = link.url; anchor.target = '_blank'; anchor.rel = 'noopener noreferrer';
@@ -749,9 +767,14 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Delete'; remove.onclick = async () => {
           if (!confirm('Delete "' + link.title + '"?')) return;
           remove.disabled = true; remove.textContent = 'Deleting…';
-          const result = await globalFilesRequest({action:'delete',folder:LINKS_FOLDER_ID,fileId:link.id});
-          if (result && result.ok) loadSavedLinks();
-          else { remove.disabled = false; remove.textContent = 'Delete'; linksStatus.textContent = 'Could not delete this link.'; }
+          if (link.local) {
+            writeLocalLinks(readLocalLinks().filter(item => item.url !== link.url));
+            loadSavedLinks();
+          } else {
+            const result = await globalFilesRequest({action:'delete',folder:LINKS_FOLDER_ID,fileId:link.id});
+            if (result && result.ok) loadSavedLinks();
+            else { remove.disabled = false; remove.textContent = 'Delete'; linksStatus.textContent = 'Could not delete this link from Google Drive.'; }
+          }
         };
         actions.append(open,remove); card.append(title,anchor,actions); linksGrid.append(card);
       }
@@ -767,17 +790,37 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       const save = linkSaveForm.querySelector('button[type="submit"]');
       save.disabled = true; save.textContent = 'Saving…'; linksStatus.textContent = 'Saving link to shared storage…';
       try {
+        const localLinks = readLocalLinks();
+        const entry = {id:'local-' + Date.now(),title,url};
+        writeLocalLinks([entry,...localLinks.filter(item => item.url !== url)]);
         const textFile = title + '\n' + url + '\n';
-        const base64 = btoa(unescape(encodeURIComponent(textFile)));
+        const blob = new Blob([textFile],{type:'text/plain;charset=utf-8'});
+        const base64 = await new Promise((resolve,reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+          reader.onerror = () => reject(new Error('Could not read the link text.'));
+          reader.readAsDataURL(blob);
+        });
+        if (!base64) throw new Error('Could not encode the link.');
         const filename = 'saved-link-' + Date.now() + '-' + Math.random().toString(36).slice(2,8) + '.txt';
         const body = new URLSearchParams();
         body.set('file',base64); body.set('filename',filename); body.set('mimeType','text/plain'); body.set('folder',LINKS_FOLDER_ID);
         await fetch(GLOBAL_FILES_API,{method:'POST',mode:'no-cors',body});
         titleInput.value = ''; urlInput.value = '';
-        linksStatus.textContent = 'TXT save request sent to Google Drive. Refreshing…';
-        setTimeout(loadSavedLinks,2500);
-      } catch {
-        linksStatus.textContent = 'Could not save this link.';
+        linksStatus.textContent = 'Saved in this browser. Checking Google Drive…';
+        await new Promise(resolve => setTimeout(resolve,1800));
+        const check = await globalFilesRequest({action:'list',folder:LINKS_FOLDER_ID});
+        const uploaded = check && check.ok && (check.files || []).some(file => file.name === filename);
+        if (uploaded) {
+          linksStatus.textContent = 'Saved in Google Drive and this browser.';
+        } else {
+          linksStatus.textContent = 'Saved in this browser, but Google Drive did not confirm the upload. Your link is still listed here.';
+        }
+        await loadSavedLinks();
+      } catch (error) {
+        linksStatus.textContent = 'Saved in this browser. Google Drive upload failed: ' + (error.message || 'unknown error');
+        titleInput.value = ''; urlInput.value = '';
+        await loadSavedLinks();
       } finally {
         save.disabled = false; save.textContent = '＋ Save link';
       }
@@ -791,7 +834,8 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         const data = await globalFilesRequest({action:'list',folder:LINKS_FOLDER_ID});
         if (!data || !data.ok) throw new Error('Could not read saved links from Google Drive.');
         const files = (data.files || []).filter(file => /^saved-link-[a-z0-9-]+\.(json|txt)$/i.test(file.name || ''));
-        const rows = [];
+        const rows = readLocalLinks().map(item => String(item.title || 'Saved link') + '\n' + item.url);
+        const exportedUrls = new Set(rows.map(row => row.split('\n').slice(1).join('\n').trim()));
         for (const file of files) {
           const result = await globalFilesRequest({action:'getFile',fileId:file.id});
           if (!result || !result.ok || !result.file || typeof result.file.content !== 'string') continue;
@@ -802,7 +846,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
               saved = {title:lines[0] || 'Saved link',url:lines.slice(1).join('').trim()};
             } else saved = JSON.parse(result.file.content);
             const url = safeLinkUrl(saved.url || '');
-            if (url) rows.push(String(saved.title || 'Saved link') + '\n' + url);
+            if (url && !exportedUrls.has(url)) { rows.push(String(saved.title || 'Saved link') + '\n' + url); exportedUrls.add(url); }
           } catch {}
         }
         if (!rows.length) { linksStatus.textContent = 'There are no saved links to export yet.'; return; }
