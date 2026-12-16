@@ -607,8 +607,9 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
     });
 
     function directDriveFileUrl(file) {
-      if (file && file.id) return 'https://drive.google.com/uc?export=download&id=' + encodeURIComponent(file.id);
-      return (file && (file.downloadUrl || file.url || file.previewUrl)) || '';
+      // Use Drive's inline-view endpoint so images render in the browser instead of downloading.
+      if (file && file.id) return 'https://drive.google.com/uc?export=view&id=' + encodeURIComponent(file.id);
+      return (file && (file.viewUrl || file.url || file.previewUrl || file.downloadUrl)) || '';
     }
 
     async function copyShareText(value, statusElement) {
