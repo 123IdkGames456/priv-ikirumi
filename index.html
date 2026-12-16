@@ -380,6 +380,7 @@
             <input id="linkTitle" type="text" maxlength="100" placeholder="Link name" aria-label="Link name" required>
             <input id="linkUrl" type="url" maxlength="2000" placeholder="https://example.com" aria-label="Website URL" required>
             <button type="submit">＋ Save link</button>
+            <button id="exportLinksTxt" type="button">Export all to TXT</button>
           </form>
         </div>
         <div id="linksGrid" class="links-grid"></div>
@@ -713,13 +714,19 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         linksStatus.textContent = 'Could not load links. Check the Google Drive connection.';
         return;
       }
-      const files = (data.files || []).filter(file => /^saved-link-[a-z0-9-]+\.json$/i.test(file.name || ''));
+      const files = (data.files || []).filter(file => /^saved-link-[a-z0-9-]+\.(json|txt)$/i.test(file.name || ''));
       const links = [];
       for (const file of files) {
         const result = await globalFilesRequest({action:'getFile',fileId:file.id});
         if (!result || !result.ok || !result.file || typeof result.file.content !== 'string') continue;
         try {
-          const saved = JSON.parse(result.file.content);
+          let saved;
+          if (/\.txt$/i.test(file.name || '')) {
+            const lines = result.file.content.split(/\r?\n/);
+            saved = {title:lines[0] || 'Saved link',url:lines.slice(1).join('').trim()};
+          } else {
+            saved = JSON.parse(result.file.content);
+          }
           const url = safeLinkUrl(saved.url || '');
           if (url) links.push({id:file.id,title:String(saved.title || 'Saved link'),url});
         } catch {}
@@ -760,19 +767,54 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       const save = linkSaveForm.querySelector('button[type="submit"]');
       save.disabled = true; save.textContent = 'Saving…'; linksStatus.textContent = 'Saving link to shared storage…';
       try {
-        const payload = JSON.stringify({title,url});
-        const base64 = btoa(unescape(encodeURIComponent(payload)));
-        const filename = 'saved-link-' + Date.now() + '-' + Math.random().toString(36).slice(2,8) + '.json';
+        const textFile = title + '\n' + url + '\n';
+        const base64 = btoa(unescape(encodeURIComponent(textFile)));
+        const filename = 'saved-link-' + Date.now() + '-' + Math.random().toString(36).slice(2,8) + '.txt';
         const body = new URLSearchParams();
-        body.set('file',base64); body.set('filename',filename); body.set('mimeType','application/json'); body.set('folder',LINKS_FOLDER_ID);
+        body.set('file',base64); body.set('filename',filename); body.set('mimeType','text/plain'); body.set('folder',LINKS_FOLDER_ID);
         await fetch(GLOBAL_FILES_API,{method:'POST',mode:'no-cors',body});
         titleInput.value = ''; urlInput.value = '';
-        linksStatus.textContent = 'Save request sent. Refreshing…';
+        linksStatus.textContent = 'TXT save request sent to Google Drive. Refreshing…';
         setTimeout(loadSavedLinks,2500);
       } catch {
         linksStatus.textContent = 'Could not save this link.';
       } finally {
         save.disabled = false; save.textContent = '＋ Save link';
+      }
+    });
+
+    document.getElementById('exportLinksTxt').addEventListener('click', async () => {
+      const button = document.getElementById('exportLinksTxt');
+      button.disabled = true; button.textContent = 'Preparing TXT…';
+      try {
+        await loadSavedLinks();
+        const data = await globalFilesRequest({action:'list',folder:LINKS_FOLDER_ID});
+        if (!data || !data.ok) throw new Error('Could not read saved links from Google Drive.');
+        const files = (data.files || []).filter(file => /^saved-link-[a-z0-9-]+\.(json|txt)$/i.test(file.name || ''));
+        const rows = [];
+        for (const file of files) {
+          const result = await globalFilesRequest({action:'getFile',fileId:file.id});
+          if (!result || !result.ok || !result.file || typeof result.file.content !== 'string') continue;
+          try {
+            let saved;
+            if (/\.txt$/i.test(file.name || '')) {
+              const lines = result.file.content.split(/\r?\n/);
+              saved = {title:lines[0] || 'Saved link',url:lines.slice(1).join('').trim()};
+            } else saved = JSON.parse(result.file.content);
+            const url = safeLinkUrl(saved.url || '');
+            if (url) rows.push(String(saved.title || 'Saved link') + '\n' + url);
+          } catch {}
+        }
+        if (!rows.length) { linksStatus.textContent = 'There are no saved links to export yet.'; return; }
+        const blob = new Blob([rows.join('\n\n') + '\n'],{type:'text/plain;charset=utf-8'});
+        const objectUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = objectUrl; a.download = 'saved-links.txt'; a.click();
+        URL.revokeObjectURL(objectUrl);
+        linksStatus.textContent = rows.length + ' link(s) exported to saved-links.txt.';
+      } catch (error) {
+        linksStatus.textContent = error.message || 'Could not export saved links.';
+      } finally {
+        button.disabled = false; button.textContent = 'Export all to TXT';
       }
     });
 
