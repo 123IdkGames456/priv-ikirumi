@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Private Gallery</title>
+  <title>DiaperGPT Site</title>
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; min-height: 100vh; background: #101114; color: #f2f2f2; font-family: Arial, sans-serif; }
@@ -67,7 +67,7 @@
     button:hover{background:linear-gradient(180deg,#35425f,#242e42);border-color:#697ba7;transform:translateY(-1px)}
     button:active{transform:translateY(0)}
     .login{position:relative;z-index:1;width:min(390px,calc(100% - 32px));min-height:100vh;gap:16px}
-    .login:before{content:"IKIRUMI FILES";font-size:12px;font-weight:800;letter-spacing:.22em;color:#9eacff;text-align:center;margin-bottom:8px}
+    .login:before{content:"DIAPERGPT SITE";font-size:12px;font-weight:800;letter-spacing:.22em;color:#9eacff;text-align:center;margin-bottom:8px}
     .login:after{content:"Private storage · Gallery";font-size:13px;color:var(--muted);text-align:center;order:5}
     .login input{padding:15px 16px;border:1px solid #354158;border-radius:12px;background:#111722;outline:none}
     .login input:focus{border-color:#8294ff;box-shadow:0 0 0 3px #8294ff20}
@@ -75,7 +75,7 @@
     #error{order:6}
     #app{position:relative;z-index:1}
     .topbar{position:sticky;top:0;z-index:20;height:auto;min-height:72px;padding:12px max(18px,calc((100vw - 1440px)/2));gap:8px;background:#0c1019eF;backdrop-filter:blur(18px);border-bottom:1px solid #293244;box-shadow:0 10px 35px #0003}
-    .topbar:before{content:"IKIRUMI";font-size:14px;font-weight:900;letter-spacing:.16em;color:#cbd3ff;margin-right:auto;padding:0 18px 0 4px;white-space:nowrap}
+    .topbar:before{content:"DIAPERGPT SITE";font-size:14px;font-weight:900;letter-spacing:.16em;color:#cbd3ff;margin-right:auto;padding:0 18px 0 4px;white-space:nowrap}
     .tab{min-width:94px;padding:11px 17px;border:1px solid transparent;border-radius:11px;font-weight:650;color:#aab4c8}
     .tab.active{color:#fff;background:linear-gradient(135deg,#596bd7,#384b9d);border-color:#8190ff;box-shadow:0 5px 20px #5265d944}
     .content{width:min(1440px,100%);margin:0 auto;padding:28px clamp(14px,3vw,38px) 60px}
@@ -361,12 +361,12 @@
       <button class="tab" data-tab="oc" type="button">OC</button>
       <button class="tab" data-tab="storys" type="button">Storys</button>
       <button class="tab" data-tab="links" type="button">Links</button>
-      <button class="tab" data-tab="websim" type="button">Websim</button>
+      <button class="tab" data-tab="websim" type="button">DiaperGPT Site</button>
       <button id="siteMenuButton" class="tab" type="button" aria-label="More options" title="More options">⋮</button>
     </nav>
     <section class="content">
       <div class="toolbar"><p class="status" id="status">Loading files…</p><label class="blur-toggle" id="imageHideControl" hidden><input id="hideImages" type="checkbox"> Hide images</label><label class="blur-toggle" id="ocHideControl" hidden><input id="hideOcImages" type="checkbox"> Hide OC images</label></div>
-      <div id="websimPanel"><iframe id="websimFrame" src="https://websim.com/@IkirumiManGuy/privet-storage/14" title="Websim project" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe><div id="websimFallback">If Websim does not load inside this tab, <a href="https://websim.com/@IkirumiManGuy/privet-storage/14" target="_blank" rel="noopener">open the project directly</a>.</div></div>
+      <div id="websimPanel"><iframe id="websimFrame" src="https://diaperbabyboy.github.io/Diaperbabyboyinfo/" title="DiaperGPT Site" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe><div id="websimFallback">If the site does not load inside this tab, <a href="https://diaperbabyboy.github.io/Diaperbabyboyinfo/" target="_blank" rel="noopener">open the project directly</a>.</div></div>
       <section id="htmlAppsPanel" style="display:none">
         <div class="html-toolbar">
           <div><h2>HTML apps</h2><p id="htmlStatus">Looking for HTML files in Google Drive…</p></div>
@@ -1294,7 +1294,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         const htmlPanel = document.getElementById('htmlAppsPanel');
         if (activeTab === 'websim') {
           const frame = document.getElementById('websimFrame');
-          frame.src = 'https://websim.com/@IkirumiManGuy/privet-storage/14';
+          frame.src = 'https://diaperbabyboy.github.io/Diaperbabyboyinfo/';
           fm.style.display = 'none'; htmlPanel.style.display = 'none'; storyPanel.style.display = 'none'; gallery.style.display = 'none'; toolbar.style.display = 'none'; imageHideControl.hidden = true; ocHideControl.hidden = true;
         }
         else if (activeTab === 'files') { websim.style.display = 'none'; htmlPanel.style.display = 'none'; storyPanel.style.display = 'none'; fm.style.display = 'block'; gallery.style.display = 'none'; toolbar.style.display = 'none'; imageHideControl.hidden = true; ocHideControl.hidden = true; loadGlobalFiles(filesFolderId); }
