@@ -1,0 +1,39 @@
+PRIV-IKIRUMI — AI CONTENT INDEX
+Version: 1
+Purpose: This is the machine-readable entry point for an AI assistant reviewing the Priv-Ikirumi website.
+
+MAIN WEBSITE
+https://123idkgames456.github.io/priv-ikirumi/
+
+HOW TO READ THE LIVE GALLERY
+The website's image/video gallery loads its catalogue from this JSONP endpoint:
+https://script.google.com/macros/s/AKfyby2Ph4fE_YQAQOWDaaI9bR5kOsVuuSBbARJ2_IMLk-Dc0bjO5RYapbjE-tp5DDZVZbb/exec?action=list
+
+The response is expected to contain collections named:
+- images: image files
+- ocImages: character/OC images
+- videos: video files
+
+For each returned item, use its name as the label. When an item has an id, its Google Drive viewing page is:
+https://drive.google.com/file/d/FILE_ID/view
+Its image preview is:
+https://drive.google.com/thumbnail?id=FILE_ID&sz=w2000
+
+IMPORTANT LIMITATIONS
+- This index does not contain the actual image/video bytes. Follow the returned file IDs to open previews or Drive pages.
+- Access to each Google Drive item depends on its sharing permissions. Do not claim to have viewed a file if it cannot be opened.
+- The website's Files, HTML, Storys, and saved Links sections use a separate Google Drive-backed API. This public index does not yet export those sections as a complete AI-readable catalogue.
+- Stories are stored as folders under the main shared storage root, with image files inside each story folder. Page order is based on filenames (natural/alphabetical order).
+- Saved links are stored as saved-link-*.json or saved-link-*.txt files in the HTML storage folder, plus browser-local links that are not globally available.
+- Do not guess passwords, extract credentials, or bypass login/access controls. Ask the owner to provide legitimate access if a file is private.
+
+AI INSTRUCTIONS
+1. Start with the live gallery endpoint above and inspect the returned names, MIME types, and file IDs.
+2. Group images, OC images, and videos into separate sections.
+3. Preserve original filenames and direct source URLs.
+4. Clearly mark anything inaccessible or missing; do not invent descriptions.
+5. To describe an image accurately, open the actual image if it is accessible. A filename alone is not enough to identify its contents.
+6. This page is an index/guide, not proof that every private Drive file is publicly accessible.
+
+Website source:
+https://github.com/123IdkGames456/priv-ikirumi
