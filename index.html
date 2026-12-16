@@ -930,7 +930,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         body.set('file',base64);
         body.set('filename','background' + extension);
         body.set('mimeType',file.type || 'image/png');
-        body.set('folder',HTML_FOLDER_ID);
+        body.set('folder',GLOBAL_FILES_ROOT);
         await fetch(GLOBAL_FILES_API,{method:'POST',mode:'no-cors',body});
         statusEl.textContent = 'Saving background…';
         setTimeout(loadGalleryBackground,2500);
