@@ -7,7 +7,7 @@ https://123idkgames456.github.io/priv-ikirumi/
 
 HOW TO READ THE LIVE GALLERY
 The website's image/video gallery loads its catalogue from this JSONP endpoint:
-https://script.google.com/macros/s/AKfyby2Ph4fE_YQAQOWDaaI9bR5kOsVuuSBbARJ2_IMLk-Dc0bjO5RYapbjE-tp5DDZVZbb/exec?action=list
+https://script.google.com/macros/s/AKfycby2Ph4fE_YQAQOWDaaI9bR5kOsVuuSBbARJ2_IMLk-Dc0bjO5RYapbjE-tp5DDZVZbb/exec?action=list
 
 The response is expected to contain collections named:
 - images: image files
