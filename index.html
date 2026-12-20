@@ -1472,8 +1472,13 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         p.history=await compressedHistory(p.events||[]);
         p.current=await compressPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data);
         const oldId=p.driveFileId||null;
-        const filename='cm-project-'+p.id+'-'+p.updated+'.json';
-        const payload={id:p.id,name:p.name,created:p.created,updated:p.updated,width:p.width,height:p.height,base:p.base,current:p.current,history:p.history};
+        if(!Number.isInteger(p.drawingNumber)||p.drawingNumber<1){
+          const existing=await listDriveProjects();
+          const numbers=existing.map(file=>{const m=String(file.name||'').match(/^(\\d+)\\.json$/i);return m?Number(m[1]):0;});
+          p.drawingNumber=Math.max(0,...numbers)+1;
+        }
+        const filename=String(p.drawingNumber)+'.json';
+        const payload={id:p.id,name:p.name,drawingNumber:p.drawingNumber,created:p.created,updated:p.updated,width:p.width,height:p.height,base:p.base,current:p.current,history:p.history};
         const uploaded=await uploadProjectFile(filename,payload);
         p.driveFileId=uploaded.id;
         if(oldId&&oldId!==uploaded.id)await globalFilesRequest({action:'delete',folder:driveFolderId,fileId:oldId});
