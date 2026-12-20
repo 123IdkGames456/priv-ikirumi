@@ -1459,13 +1459,16 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       async function listDriveProjects(){const folder=await ensureDriveFolder();const data=await globalFilesRequest({action:'list',folder});if(!data||!data.ok)throw new Error('Could not list Color Me projects in Google Drive.');return (data.files||[]).filter(x=>String(x.name||'').toLowerCase().endsWith('.json'));}
       async function uploadProjectFile(filename,payload){
         const folder=await ensureDriveFolder();
+        const before=await globalFilesRequest({action:'list',folder});
+        if(!before||!before.ok)throw new Error('Could not check existing Drive files before saving.');
+        const previousIds=new Set((before.files||[]).map(x=>String(x.id)));
         const blob=new Blob([JSON.stringify(payload)],{type:'application/json'});
         if(blob.size>14*1024*1024)throw new Error('This project is too large to save to Drive (14 MB limit).');
         const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=()=>reject(new Error('Could not prepare the drawing for Drive.'));reader.readAsDataURL(blob);});
         const body=new URLSearchParams();body.set('file',base64);body.set('filename',filename);body.set('mimeType','application/json');body.set('folder',folder);
         await fetch(GLOBAL_FILES_API,{method:'POST',mode:'no-cors',body});
-        for(let attempt=0;attempt<12;attempt++){await new Promise(resolve=>setTimeout(resolve,700));const check=await globalFilesRequest({action:'list',folder});if(check&&check.ok){const found=(check.files||[]).find(x=>x.name===filename);if(found)return found;}}
-        throw new Error('Google Drive did not confirm the save. Your project has not been marked as saved.');
+        for(let attempt=0;attempt<12;attempt++){await new Promise(resolve=>setTimeout(resolve,700));const check=await globalFilesRequest({action:'list',folder});if(check&&check.ok){const found=(check.files||[]).find(x=>x.name===filename&&!previousIds.has(String(x.id)));if(found)return found;}}
+        throw new Error('Google Drive did not confirm the new save file. Your project has not been marked as saved.');
       }
       async function saveProjectToDrive(p){
         p.updated=Date.now();
@@ -1481,7 +1484,9 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         const payload={id:p.id,name:p.name,drawingNumber:p.drawingNumber,created:p.created,updated:p.updated,width:p.width,height:p.height,base:p.base,current:p.current,history:p.history};
         const uploaded=await uploadProjectFile(filename,payload);
         p.driveFileId=uploaded.id;
-        if(oldId&&oldId!==uploaded.id)await globalFilesRequest({action:'delete',folder:driveFolderId,fileId:oldId});
+        const afterUpload=await listDriveProjects();
+        for(const duplicate of afterUpload){if(duplicate.name===filename&&String(duplicate.id)!==String(uploaded.id))await globalFilesRequest({action:'delete',folder:driveFolderId,fileId:duplicate.id});}
+        if(oldId&&String(oldId)!==String(uploaded.id))await globalFilesRequest({action:'delete',folder:driveFolderId,fileId:oldId});
         projectsCache=projectsCache.filter(x=>x.id!==p.id);projectsCache.push(p);
         renderProjects();
       }
