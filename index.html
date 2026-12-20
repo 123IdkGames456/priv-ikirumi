@@ -918,7 +918,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         script.onerror = () => finish(null);
         script.src = GLOBAL_FILES_API + '?' + new URLSearchParams(Object.assign({}, params, {callback:cb}));
         document.body.append(script);
-        setTimeout(() => finish(null), 10000);
+        setTimeout(() => finish(null), 30000);
       });
     }
 
@@ -1503,7 +1503,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         p.history=await compressedHistory(p.events||[]);
         if(project&&p.id===project.id)p.current=await compressPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data);
         if(!p.current)p.current=p.base;
-        const legacyFileId=p.driveFileId||null;
+        const legacyFileId=p.folderId?null:(p.driveFileId||null);
         if(!p.folderId){
           const root=await ensureDriveFolder(),data=await globalFilesRequest({action:'list',folder:root});
           if(!data||!data.ok)throw new Error('Could not number the new drawing folder.');
@@ -1521,7 +1521,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         const uploaded=await uploadProjectFile('drawing.json',payload,p.folderId);
         const oldDrawingId=p.drawingFileId||null;p.drawingFileId=uploaded.id;p.driveFileId=uploaded.id;
         if(oldDrawingId&&String(oldDrawingId)!==String(uploaded.id))await globalFilesRequest({action:'delete',folder:p.folderId,fileId:oldDrawingId});
-        if(legacyFileId&&!p.folderId===false)await globalFilesRequest({action:'delete',folder:driveFolderId,fileId:legacyFileId});
+        if(legacyFileId)await globalFilesRequest({action:'delete',folder:driveFolderId,fileId:legacyFileId});
         projectsCache=projectsCache.filter(x=>x.id!==p.id);projectsCache.push(p);renderProjects();
       }
       function putProject(){if(!project)return Promise.resolve();const task=saveQueue.then(()=>saveProjectToDrive(project));saveQueue=task.catch(()=>{});return task;}
