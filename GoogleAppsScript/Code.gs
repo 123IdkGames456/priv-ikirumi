@@ -116,8 +116,8 @@ function getFileData_(fileId) {
   if (mimeType.startsWith('image/')) {
     return { ok:true, file:{ id:file.getId(), name:file.getName(), mimeType:mimeType, size:size, dataBase64:Utilities.base64Encode(blob.getBytes()) } };
   }
-  const textFile = mimeType.startsWith('text/') || /^(application\\/(json|javascript|xml|x-javascript)|image\\/svg\\+xml)$/.test(mimeType);
-  if (!textFile && !/\\.(html?|json|txt|js|css|xml)$/i.test(file.getName())) {
+  const textFile = mimeType.startsWith('text/') || /^(application\/(json|javascript|xml|x-javascript)|image\/svg\+xml)$/.test(mimeType);
+  if (!textFile && !/\.(html?|json|txt|js|css|xml)$/i.test(file.getName())) {
     throw new Error('Only images and text, HTML, JavaScript, CSS, XML, and JSON files can be opened here.');
   }
   if (size > 10 * 1024 * 1024) throw new Error('Text file is too large (10 MB maximum).');
