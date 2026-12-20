@@ -1486,7 +1486,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         if(!before||!before.ok)throw new Error('Could not check existing Drive files before uploading.');
         const previousIds=new Set((before.files||[]).map(x=>String(x.id)));
         const fileBlob=blob instanceof Blob?blob:new Blob([blob],{type:'application/octet-stream'});
-        if(fileBlob.size>16*1024*1024)throw new Error('This file is too large to upload through the web app (16 MB maximum).');
+        if(fileBlob.size>14*1024*1024)throw new Error('This file is too large to upload through the web app (14 MB maximum).');
         const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=()=>reject(new Error('Could not prepare the file for Google Drive.'));reader.readAsDataURL(fileBlob);});
         const body=new URLSearchParams();body.set('file',base64);body.set('filename',filename);body.set('mimeType',fileBlob.type||'application/octet-stream');body.set('folder',folder);
         await fetch(GLOBAL_FILES_API,{method:'POST',mode:'no-cors',body});
