@@ -394,10 +394,8 @@
         <div id="htmlAppGrid" class="html-app-grid"></div>
       </section>
       <section id="colorMePanel" style="display:none">
-        <div class="cm-library-head"><div><h2>Color Me</h2><p id="cmStatus" class="status">Your coloring projects</p></div><div class="cm-library-actions"><button id="cmAddBlank" type="button">＋ Add blank</button></div></div>
-        <nav class="cm-side-tabs" aria-label="Color Me sections"><button type="button" class="active" id="cmDrawTab">Draw</button><button type="button" id="cmCopyTab">Copy</button></nav>
+        <div class="cm-library-head"><div><h2>Color Me · Draw</h2><p id="cmStatus" class="status">Original images and drawings</p></div><div class="cm-library-actions"><label class="cm-add">＋ Add images <input id="cmImageUpload" type="file" accept="image/*" multiple></label><button id="cmAddBlank" type="button">＋ Add blank</button></div></div>
         <section id="cmDrawPanel"><div id="cmProjects" class="cm-grid"></div></section>
-        <section id="cmCopyPanel" hidden><div class="cm-copy-head"><div><h3>Image library</h3><p>Keep reference images here. They stay unchanged when you draw from them.</p></div><label class="cm-add">＋ Import images <input id="cmCopyUpload" type="file" accept="image/*" multiple></label></div><div id="cmCopies" class="cm-grid"></div></section>
       </section>
       <section id="cmEditor" class="cm-editor" hidden>
         <header class="cm-editor-head"><button id="cmBack" type="button">← All drawings</button><strong id="cmEditorTitle">Color Me</strong><div class="cm-head-actions"><button id="cmSave" type="button">Save</button></div></header>
@@ -1528,10 +1526,14 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
           const originalBlob=await new Promise((resolve,reject)=>baseCanvas.toBlob(b=>b?resolve(b):reject(new Error('Could not prepare the original image.')),'image/png'));
           const original=await uploadBlobFile(originalBlob,'original.png',p.folderId);p.originalFileId=original.id;
         }
-        const payload={id:p.id,name:p.name,drawingNumber:p.drawingNumber,created:p.created,updated:p.updated,width:p.width,height:p.height,base:p.base,current:p.current,history:p.history,originalFileId:p.originalFileId,folderId:p.folderId};
+        const sparse=await buildPixelPositionFile(p);
+        const sparseUpload=await uploadBlobFile(new Blob([JSON.stringify(sparse)],{type:'application/json'}),'pixelpos.json',p.folderId);
+        const oldPixelposId=p.pixelposFileId||null;p.pixelposFileId=sparseUpload.id;
+        const payload={id:p.id,name:p.name,drawingNumber:p.drawingNumber,created:p.created,updated:p.updated,width:p.width,height:p.height,base:p.base,current:p.current,history:p.history,originalFileId:p.originalFileId,pixelposFileId:p.pixelposFileId,folderId:p.folderId};
         const uploaded=await uploadProjectFile('drawing.json',payload,p.folderId);
         const oldDrawingId=p.drawingFileId||null;p.drawingFileId=uploaded.id;p.driveFileId=uploaded.id;
         if(oldDrawingId&&String(oldDrawingId)!==String(uploaded.id))await globalFilesRequest({action:'delete',folder:p.folderId,fileId:oldDrawingId});
+        if(oldPixelposId&&String(oldPixelposId)!==String(sparseUpload.id))await globalFilesRequest({action:'delete',folder:p.folderId,fileId:oldPixelposId});
         if(legacyFileId)await globalFilesRequest({action:'delete',folder:driveFolderId,fileId:legacyFileId});
         projectsCache=projectsCache.filter(x=>x.id!==p.id);projectsCache.push(p);renderProjects();
       }
@@ -1621,13 +1623,22 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         return new Promise((resolve,reject)=>{
           const url=URL.createObjectURL(file),img=new Image();
           img.onload=()=>{try{
-            const maxSide=8192,maxPixels=32000000,scale=Math.min(1,maxSide/Math.max(img.naturalWidth,img.naturalHeight),Math.sqrt(maxPixels/(img.naturalWidth*img.naturalHeight)));
-            canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
-            ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.filter='grayscale(1)';ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(img,0,0,canvas.width,canvas.height);ctx.restore();
+            const width=img.naturalWidth,height=img.naturalHeight;
+            canvas.width=width;canvas.height=height;
+            if(canvas.width!==width||canvas.height!==height)throw new Error('This image exceeds the canvas limit on this browser/device. It was not downscaled.');
+            ctx.clearRect(0,0,width,height);ctx.drawImage(img,0,0,width,height);
             setBaseFromCanvas();resolve();
           }catch(err){reject(err);}finally{URL.revokeObjectURL(url);}};
           img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Could not open that image.'));};img.src=url;
         });
+      }
+      async function buildPixelPositionFile(p){
+        let base,current;
+        if(project&&project.id===p.id){base=basePixels;current=ctx.getImageData(0,0,canvas.width,canvas.height).data;}
+        else{base=await unpackPixels(p.base||p.current);current=await unpackPixels(p.current||p.base);}
+        const pixels=[];
+        for(let i=0;i<p.width*p.height;i++){const k=i*4;if(current[k]!==base[k]||current[k+1]!==base[k+1]||current[k+2]!==base[k+2]||current[k+3]!==base[k+3])pixels.push([i,current[k],current[k+1],current[k+2],current[k+3]]);}
+        return {format:'pixelpos-v1',width:p.width,height:p.height,pixels};
       }
       function segmentBounds(a,b,size){
         const pad=Math.ceil(size/2)+2,x0=Math.max(0,Math.floor(Math.min(a.x,b.x)-pad)),y0=Math.max(0,Math.floor(Math.min(a.y,b.y)-pad));
@@ -1702,7 +1713,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         }
         ctx.putImageData(img,0,0);
       }
-      async function saveCurrentDrawing(){if(!project)return;project.current=await compressPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data);project.updated=Date.now();putProject().catch(()=>status('Could not save to Google Drive. Please try Save again.'));}
+      async function saveCurrentDrawing(){if(!project)return;project.current=await compressPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data);project.updated=Date.now();putProject().catch(e=>status(e.message||'Could not save to Google Drive. Please try Save again.'));}
       function drawSegment(a,b){
         if(!currentStroke)return;
         if(currentStroke.tool==='eraser'){restoreUnclippedBase(a,b,currentStroke.size);return;}
@@ -1728,10 +1739,8 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         drawing=false;currentStroke=null;saveCurrentDrawing();
       }
       canvas.addEventListener('pointerup',finishStroke);canvas.addEventListener('pointercancel',finishStroke);canvas.addEventListener('lostpointercapture',finishStroke);
-      function showColorMeTab(tab){const copy=tab==='copy';$('cmDrawTab').classList.toggle('active',!copy);$('cmCopyTab').classList.toggle('active',copy);$('cmDrawPanel').hidden=copy;$('cmCopyPanel').hidden=!copy;if(copy)renderCopies();}
-      $('cmDrawTab').onclick=()=>showColorMeTab('draw');$('cmCopyTab').onclick=()=>showColorMeTab('copy');
       $('cmAddBlank').onclick=async()=>{try{canvas.width=1600;canvas.height=1200;ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);setBaseFromCanvas();project={id:crypto.randomUUID(),name:'Blank canvas',created:Date.now(),updated:Date.now(),width:canvas.width,height:canvas.height,base:null,current:null,events:[],history:null,driveFileId:null};project.base=await compressPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data);project.current=project.base;undoStack=[];redoStack=[];await putProject();openEditor();status('Blank canvas created. Everything you draw can be erased back to white.');}catch(err){status(err.message||'Could not create a blank canvas.');}};
-      $('cmCopyUpload').onchange=async e=>{const files=Array.from(e.target.files||[]);if(!files.length)return;try{for(const file of files){if(!file.type.startsWith('image/'))continue;await saveCopyImage(file);}await renderCopies();status('Images added to your Copy library. Choose Draw to make an editable copy.');}catch(err){status(err.message||'Could not add images to the library.');}e.target.value='';};
+      $('cmImageUpload').onchange=async e=>{const files=Array.from(e.target.files||[]);if(!files.length)return;try{for(const file of files){if(!file.type.startsWith('image/'))continue;await imageToCanvas(file);await createProjectFromCurrentImage(file.name);status('Imported '+file.name+' at original dimensions.');}await renderProjects();}catch(err){status(err.message||'Could not import image.');}e.target.value='';};
       async function loadProject(idOrProject){const p=typeof idOrProject==='object'&&idOrProject?idOrProject:(await getProjects()).find(x=>x.id===idOrProject);if(!p)throw new Error('That project could not be found in Google Drive.');project=p;canvas.width=p.width;canvas.height=p.height;const baseData=await unpackPixels(p.base||p.current);baseCanvas.width=p.width;baseCanvas.height=p.height;baseCtx=baseCanvas.getContext('2d',{willReadFrequently:true});baseCtx.putImageData(new ImageData(new Uint8ClampedArray(baseData),p.width,p.height),0,0);basePixels=baseCtx.getImageData(0,0,p.width,p.height).data;buildBarrierMask({data:basePixels,width:p.width,height:p.height});const arr=await unpackPixels(p.current||p.base);ctx.putImageData(new ImageData(new Uint8ClampedArray(arr),p.width,p.height),0,0);project.events=[];undoStack=[];redoStack=[];status('Opened '+p.name+'.');}
       const strengthInput=$('cmStrength'),strengthValue=$('cmStrengthValue'),smoothInput=$('cmSmooth');function rebuildProtection(){if(!project||!baseCanvas.width)return;basePixels=baseCtx.getImageData(0,0,baseCanvas.width,baseCanvas.height).data;buildBarrierMask({data:basePixels,width:baseCanvas.width,height:baseCanvas.height});}strengthInput.addEventListener('input',()=>{strengthValue.value=strengthInput.value;strengthValue.textContent=strengthInput.value;rebuildProtection();});smoothInput.addEventListener('change',rebuildProtection);function undo(){if(!undoStack.length)return;redoStack.push(ctx.getImageData(0,0,canvas.width,canvas.height));ctx.putImageData(undoStack.pop(),0,0);saveCurrentDrawing();} function redo(){if(!redoStack.length)return;undoStack.push(ctx.getImageData(0,0,canvas.width,canvas.height));ctx.putImageData(redoStack.pop(),0,0);saveCurrentDrawing();} $('cmUndo').onclick=undo;$('cmRedo').onclick=redo; document.addEventListener('keydown',e=>{if($('cmEditor').hidden||!(e.ctrlKey||e.metaKey)||e.altKey)return;const t=e.target;if(t&&(/INPUT|TEXTAREA|SELECT/.test(t.tagName)||t.isContentEditable))return;const k=e.key.toLowerCase();if(k==='z'){e.preventDefault();if(e.shiftKey)redo();else undo();}else if(k==='y'){e.preventDefault();redo();}});
       $('cmSave').onclick=()=>{if(project)putProject().then(()=>status('Saved to Google Drive.')).catch(e=>status(e.message||'Could not save to Google Drive.'));else status('Add an image first.');};
@@ -1740,7 +1749,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       function openEditor(){$('colorMePanel').style.display='none';$('cmEditor').hidden=false;document.body.classList.add('cm-drawing');$('cmEditorTitle').textContent=project?project.name:'Color Me';requestAnimationFrame(fitCanvasToScreen);}
       function closeEditor(){if(project)putProject().catch(e=>status(e.message||'Could not save to Google Drive.'));$('cmEditor').hidden=true;document.body.classList.remove('cm-drawing');$('colorMePanel').style.display='block';}
       $('cmBack').onclick=closeEditor;
-      (async()=>{try{await ensureDriveFolder();await migrateLocalCopyImages();await migrateLegacyProjects();await renderProjects();}catch(e){status(e.message||'Google Drive storage is unavailable.');}})();
+      (async()=>{try{await ensureDriveFolder();await migrateLegacyProjects();await renderProjects();}catch(e){status(e.message||'Google Drive storage is unavailable.');}})();
     })();
   </script>
 </body>
