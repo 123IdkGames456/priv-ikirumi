@@ -1459,7 +1459,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         if(!folder)throw new Error('Google Drive did not return the Color Me folder.');
         driveFolderId=folder.id;return driveFolderId;
       }
-      async function listDriveProjects(){const folder=await ensureDriveFolder();const data=await globalFilesRequest({action:'list',folder});if(!data||!data.ok)throw new Error('Could not list Color Me projects in Google Drive.');return (data.files||[]).filter(x=>String(x.name||'').toLowerCase().startsWith('cm-project-')&&String(x.name||'').toLowerCase().endsWith('.json'));}
+      async function listDriveProjects(){const folder=await ensureDriveFolder();const data=await globalFilesRequest({action:'list',folder});if(!data||!data.ok)throw new Error('Could not list Color Me projects in Google Drive.');return (data.files||[]).filter(x=>String(x.name||'').toLowerCase().endsWith('.json'));}
       async function uploadProjectFile(filename,payload){
         const folder=await ensureDriveFolder();
         const blob=new Blob([JSON.stringify(payload)],{type:'application/json'});
@@ -1485,10 +1485,21 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       }
       function putProject(){if(!project)return Promise.resolve();const task=saveQueue.then(()=>saveProjectToDrive(project));saveQueue=task.catch(()=>{});return task;}
       async function getProjects(){
-        const files=await listDriveProjects(), rows=[];
-        for(const file of files){const result=await globalFilesRequest({action:'getFile',fileId:file.id});if(!result||!result.ok||!result.file||typeof result.file.content!=='string')continue;try{const p=JSON.parse(result.file.content);if(!p||!p.id||!p.base||!p.width||!p.height)continue;p.driveFileId=file.id;p.events=await unpackHistory(p.history);rows.push(p);}catch{}}
+        const files=await listDriveProjects(), rows=[], problems=[];
+        for(const file of files){
+          const result=await globalFilesRequest({action:'getFile',fileId:file.id});
+          if(!result||!result.ok||!result.file||typeof result.file.content!=='string'){problems.push((file.name||'A Drive file')+': Drive could not return its text content');continue;}
+          try{
+            const p=JSON.parse(result.file.content);
+            if(!p||!p.id||!p.base||!p.width||!p.height){problems.push((file.name||'A Drive file')+': file is not a valid Color Me project');continue;}
+            p.driveFileId=file.id;p.events=await unpackHistory(p.history);rows.push(p);
+          }catch(e){problems.push((file.name||'A Drive file')+': '+(e&&e.message?e.message:'could not decode project data'));}
+        }
         const newest=new Map();for(const p of rows){const prior=newest.get(p.id);if(!prior||(p.updated||0)>(prior.updated||0))newest.set(p.id,p);}
-        projectsCache=Array.from(newest.values()).sort((x,y)=>(y.updated||0)-(x.updated||0));return projectsCache;
+        projectsCache=Array.from(newest.values()).sort((x,y)=>(y.updated||0)-(x.updated||0));
+        if(!projectsCache.length&&files.length)throw new Error('Found '+files.length+' JSON file(s) in the Color Me Drive folder, but could not load them. '+(problems[0]||'The files do not contain a readable Color Me project.'));
+        if(projectsCache.length&&problems.length)status('Loaded '+projectsCache.length+' drawing(s); skipped '+problems.length+' unreadable file(s).');
+        return projectsCache;
       }
       async function renderProjects(){
         const el=$('cmProjects');el.replaceChildren();
