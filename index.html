@@ -1569,17 +1569,30 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       function point(e){const r=canvas.getBoundingClientRect();return{x:Math.max(0,Math.min(canvas.width-1,(e.clientX-r.left)*canvas.width/r.width)),y:Math.max(0,Math.min(canvas.height-1,(e.clientY-r.top)*canvas.height/r.height))};}
       function buildBrushRegion(x,y){
         const w=canvas.width,h=canvas.height,total=w*h,sx=Math.max(0,Math.min(w-1,Math.floor(x))),sy=Math.max(0,Math.min(h-1,Math.floor(y)));
-        if(!basePixels)return null;const start=sy*w+sx,sk=start*4,tol=36,allowed=new Uint8Array(total),tr=basePixels[sk],tg=basePixels[sk+1],tb=basePixels[sk+2];
-        const matches=idx=>{if(allowed[idx]!==0)return false;if($('cmAnti').checked&&barrierMask&&barrierMask[idx]>=128)return false;const k=idx*4;return Math.abs(basePixels[k]-tr)<=tol&&Math.abs(basePixels[k+1]-tg)<=tol&&Math.abs(basePixels[k+2]-tb)<=tol;};
-        if(!matches(start)){status('Start the brush inside a color area, not on its outline.');return null;}
+        if(!basePixels)return null;
+        const start=sy*w+sx,sk=start*4,tol=36,allowed=new Uint8Array(total),tr=basePixels[sk],tg=basePixels[sk+1],tb=basePixels[sk+2];
+        const colorMatches=idx=>{
+          if($('cmAnti').checked&&barrierMask&&barrierMask[idx]>=128)return false;
+          const k=idx*4;return Math.abs(basePixels[k]-tr)<=tol&&Math.abs(basePixels[k+1]-tg)<=tol&&Math.abs(basePixels[k+2]-tb)<=tol;
+        };
+        if(!colorMatches(start)){status('Start the brush inside a color area, not on its outline.');return null;}
         const stack=[start];allowed[start]=2;
         while(stack.length){
-          const seed=stack.pop(),row=Math.floor(seed/w);let left=seed%w,right=left;
-          while(left>0&&matches(row*w+left-1))left--;while(right<w-1&&matches(row*w+right+1))right++;
+          const seed=stack.pop();if(allowed[seed]===1)continue;
+          const row=Math.floor(seed/w);let left=seed%w,right=left;
+          while(left>0&&allowed[row*w+left-1]!==1&&colorMatches(row*w+left-1))left--;
+          while(right<w-1&&allowed[row*w+right+1]!==1&&colorMatches(row*w+right+1))right++;
           for(let xx=left;xx<=right;xx++)allowed[row*w+xx]=1;
           for(const ny of [row-1,row+1]){
             if(ny<0||ny>=h)continue;let xx=left;
-            while(xx<=right){const idx=ny*w+xx;if(matches(idx)){allowed[idx]=2;stack.push(idx);while(xx<right&&matches(ny*w+xx+1)){xx++;allowed[ny*w+xx]=2;}}xx++;}
+            while(xx<=right){
+              const idx=ny*w+xx;
+              if(allowed[idx]===0&&colorMatches(idx)){
+                allowed[idx]=2;stack.push(idx);
+                while(xx<right&&allowed[ny*w+xx+1]===0&&colorMatches(ny*w+xx+1)){xx++;allowed[ny*w+xx]=2;}
+              }
+              xx++;
+            }
           }
         }
         return allowed;
