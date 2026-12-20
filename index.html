@@ -202,8 +202,8 @@
     .cm-upload{padding:9px 12px;border:1px solid #695578;border-radius:12px;cursor:pointer;background:#292033}
     .cm-upload input{max-width:160px;font-size:11px}
     .cm-check input{accent-color:#e7aecd}
-    .cm-workspace{display:grid;place-items:center;min-height:300px;padding:12px;border:1px solid #493951;border-radius:16px;background:#090a10;overflow:auto}
-    #cmCanvas{display:block;max-width:100%;max-height:calc(100vh - 190px);width:auto;height:auto;touch-action:none;background:white;box-shadow:0 8px 30px #0008;cursor:crosshair}
+    .cm-workspace{display:grid;place-items:center;flex:1;min-height:0;width:100%;padding:12px;border:1px solid #493951;border-radius:16px;background:#090a10;overflow:hidden}
+    #cmCanvas{display:block;max-width:none;max-height:none;width:auto;height:auto;touch-action:none;background:white;box-shadow:0 8px 30px #0008;cursor:crosshair}
     .cm-playback{display:flex;align-items:center;gap:12px;margin:12px 0;padding:12px;border:1px solid #493951;border-radius:14px;background:#171522}
     .cm-playback span{font-size:12px;color:#d9c9df;min-width:120px}.cm-playback input{flex:1;min-width:70px}
     .cm-projects{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.cm-projects button{font-size:12px}
@@ -1529,7 +1529,9 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       async function loadProject(id){const p=(await getProjects()).find(x=>x.id===id);if(!p)throw new Error('That project could not be found in Google Drive.');project=p;canvas.width=p.width;canvas.height=p.height;const basePixels=await unpackPixels(p.base||p.current);buildBarrierMask({data:new Uint8ClampedArray(basePixels),width:p.width,height:p.height});const arr=await unpackPixels(p.current||p.base);ctx.putImageData(new ImageData(new Uint8ClampedArray(arr),p.width,p.height),0,0);project.events=[];undoStack=[];status('Opened '+p.name+'.');}
       $('cmUndo').onclick=()=>{if(undoStack.length){ctx.putImageData(undoStack.pop(),0,0);saveCurrentDrawing();}};
       $('cmSave').onclick=()=>{if(project)putProject().then(()=>status('Saved to Google Drive.')).catch(e=>status(e.message||'Could not save to Google Drive.'));else status('Add an image first.');};
-      function openEditor(){$('colorMePanel').style.display='none';$('cmEditor').hidden=false;document.body.classList.add('cm-drawing');$('cmEditorTitle').textContent=project?project.name:'Color Me';}
+      function fitCanvasToScreen(){const workspace=$('cmCanvas').parentElement;if(!workspace||!canvas.width||!canvas.height)return;const availableWidth=Math.max(1,workspace.clientWidth-24),availableHeight=Math.max(1,workspace.clientHeight-24),scale=Math.min(availableWidth/canvas.width,availableHeight/canvas.height);canvas.style.width=Math.max(1,Math.floor(canvas.width*scale))+'px';canvas.style.height=Math.max(1,Math.floor(canvas.height*scale))+'px';}
+      const cmResizeObserver=new ResizeObserver(fitCanvasToScreen);cmResizeObserver.observe($('cmCanvas').parentElement);window.addEventListener('resize',fitCanvasToScreen);
+      function openEditor(){$('colorMePanel').style.display='none';$('cmEditor').hidden=false;document.body.classList.add('cm-drawing');$('cmEditorTitle').textContent=project?project.name:'Color Me';requestAnimationFrame(fitCanvasToScreen);}
       function closeEditor(){if(project)putProject().catch(e=>status(e.message||'Could not save to Google Drive.'));$('cmEditor').hidden=true;document.body.classList.remove('cm-drawing');$('colorMePanel').style.display='block';}
       $('cmBack').onclick=closeEditor;
       (async()=>{try{await ensureDriveFolder();await migrateLegacyProjects();await renderProjects();}catch(e){status(e.message||'Google Drive storage is unavailable.');}})();
