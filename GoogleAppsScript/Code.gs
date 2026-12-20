@@ -24,7 +24,7 @@ function doGet(e) {
     if (action === 'list') {
       result = listFolder_(String(p.folder || ALLOWED_FOLDER_IDS[0]));
     } else if (action === 'getFile') {
-      result = getHtmlFile_(String(p.fileId || ''));
+      result = getTextFile_(String(p.fileId || ''));
     } else if (action === 'createFolder') {
       result = createFolder_(String(p.folder || ''), String(p.name || ''));
     } else if (action === 'delete') {
@@ -98,7 +98,7 @@ function listFolder_(folderId) {
   };
 }
 
-function getHtmlFile_(fileId) {
+function getTextFile_(fileId) {
   if (!fileId) throw new Error('A file ID is required.');
   const file = DriveApp.getFileById(fileId);
   const parents = file.getParents();
@@ -117,14 +117,18 @@ function getHtmlFile_(fileId) {
     } catch (ignored) {}
   }
   if (!allowed) throw new Error('This file is outside the configured Ikirumi folders.');
-  if (!/\.html?$/i.test(file.getName())) throw new Error('Only HTML files can be opened here.');
-  if (file.getSize() > 10 * 1024 * 1024) throw new Error('HTML file is too large (10 MB maximum).');
+  const mimeType = String(file.getMimeType() || '').toLowerCase();
+  const textFile = mimeType.startsWith('text/') || /^(application\/(json|javascript|xml|x-javascript)|image\/svg\+xml)$/.test(mimeType);
+  if (!textFile && !/\.(html?|json|txt|js|css|xml)$/i.test(file.getName())) {
+    throw new Error('Only text, HTML, JavaScript, CSS, XML, and JSON files can be opened here.');
+  }
+  if (file.getSize() > 10 * 1024 * 1024) throw new Error('Text file is too large (10 MB maximum).');
   return {
     ok: true,
     file: {
       id: file.getId(),
       name: file.getName(),
-      mimeType: file.getMimeType(),
+      mimeType: mimeType,
       content: file.getBlob().getDataAsString('UTF-8')
     }
   };
