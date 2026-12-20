@@ -194,6 +194,11 @@
       #app .item{border-radius:16px}
     }
     @media(max-width:390px){#app .topbar:before{display:none}}
+    .cm-import-progress{margin:0 0 16px;padding:13px 15px;border:1px solid #574460;border-radius:16px;background:#1a1725}
+    .cm-import-progress-top{display:flex;justify-content:space-between;gap:12px;margin-bottom:9px;color:#ead8ee;font-size:13px}
+    .cm-import-progress-count{font-variant-numeric:tabular-nums}
+    .cm-import-progress-track{height:9px;overflow:hidden;border-radius:99px;background:#383044}
+    .cm-import-progress-bar{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#f0b6d5,#c4b4f4,#a8d9d1);transition:width .2s ease}
     #colorMePanel{padding:18px 0}
     .cm-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px;border:1px solid #493951;border-radius:16px;background:#171522;margin-bottom:12px}
     .cm-toolbar label{display:inline-flex;align-items:center;gap:7px;color:#eaddec;font-size:13px}
@@ -395,6 +400,7 @@
       </section>
       <section id="colorMePanel" style="display:none">
         <div class="cm-library-head"><div><h2>Color Me · Draw</h2><p id="cmStatus" class="status">Original images and drawings</p></div><div class="cm-library-actions"><label class="cm-add">＋ Add images <input id="cmImageUpload" type="file" accept="image/*" multiple></label><button id="cmAddBlank" type="button">＋ Add blank</button></div></div>
+        <div id="cmImportProgress" class="cm-import-progress" role="status" aria-live="polite" hidden><div class="cm-import-progress-top"><span id="cmImportProgressText">Preparing images…</span><strong id="cmImportProgressCount">0 / 0</strong></div><div class="cm-import-progress-track"><div id="cmImportProgressBar" class="cm-import-progress-bar"></div></div></div>
         <section id="cmDrawPanel"><div id="cmProjects" class="cm-grid"></div></section>
       </section>
       <section id="cmEditor" class="cm-editor" hidden>
@@ -1757,7 +1763,36 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       }
       canvas.addEventListener('pointerup',finishStroke);canvas.addEventListener('pointercancel',finishStroke);canvas.addEventListener('lostpointercapture',finishStroke);
       $('cmAddBlank').onclick=async()=>{try{canvas.width=1600;canvas.height=1200;ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);setBaseFromCanvas();project={id:crypto.randomUUID(),name:'Blank canvas',created:Date.now(),updated:Date.now(),width:canvas.width,height:canvas.height,base:null,current:null,events:[],history:null,driveFileId:null};project.base=await compressPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data);project.current=project.base;undoStack=[];redoStack=[];await putProject();openEditor();status('Blank canvas created. Everything you draw can be erased back to white.');}catch(err){status(err.message||'Could not create a blank canvas.');}};
-      $('cmImageUpload').onchange=async e=>{const files=Array.from(e.target.files||[]);if(!files.length)return;try{for(const file of files){if(!file.type.startsWith('image/'))continue;await imageToCanvas(file);await createProjectFromCurrentImage(file.name);status('Imported '+file.name+' at original dimensions.');}await renderProjects();}catch(err){status(err.message||'Could not import image.');}e.target.value='';};
+      const cmImageUpload=$('cmImageUpload'),cmImportProgress=$('cmImportProgress'),cmImportProgressText=$('cmImportProgressText'),cmImportProgressCount=$('cmImportProgressCount'),cmImportProgressBar=$('cmImportProgressBar');
+      function updateCmImportProgress(done,total,current){cmImportProgress.hidden=false;cmImportProgressText.textContent=current||'Importing images…';cmImportProgressCount.textContent=done+' / '+total;cmImportProgressBar.style.width=(total?Math.round(done/total*100):0)+'%';}
+      cmImageUpload.onchange=async e=>{
+        const files=Array.from(e.target.files||[]).filter(file=>file.type.startsWith('image/'));
+        if(!files.length)return;
+        let imported=0;const failures=[];
+        cmImageUpload.disabled=true;
+        updateCmImportProgress(0,files.length,'Preparing '+files.length+' image'+(files.length===1?'':'s')+'…');
+        try{
+          for(let i=0;i<files.length;i++){
+            const file=files[i];
+            updateCmImportProgress(i,files.length,'Loading '+file.name+'…');
+            try{
+              await imageToCanvas(file);
+              updateCmImportProgress(i,files.length,'Saving '+file.name+'…');
+              await createProjectFromCurrentImage(file.name);
+              imported++;
+            }catch(err){failures.push(file.name+': '+(err.message||'Import failed'));}
+            updateCmImportProgress(i+1,files.length, i+1===files.length?'Finishing import…':'Finished '+file.name);
+          }
+          await renderProjects();
+          updateCmImportProgress(files.length,files.length,'Import complete');
+          status(imported+' of '+files.length+' image'+(files.length===1?'':'s')+' imported'+(failures.length?'. '+failures.length+' failed.':' successfully.'));
+          if(failures.length)console.warn('Color Me image import issues:',failures);
+        }finally{
+          cmImageUpload.disabled=false;
+          e.target.value='';
+          if(!files.length)cmImportProgress.hidden=true;
+        }
+      };
       async function loadProject(idOrProject){const p=typeof idOrProject==='object'&&idOrProject?idOrProject:(await getProjects()).find(x=>x.id===idOrProject);if(!p)throw new Error('That project could not be found in Google Drive.');project=p;canvas.width=p.width;canvas.height=p.height;const baseData=await unpackPixels(p.base||p.current);baseCanvas.width=p.width;baseCanvas.height=p.height;baseCtx=baseCanvas.getContext('2d',{willReadFrequently:true});baseCtx.putImageData(new ImageData(new Uint8ClampedArray(baseData),p.width,p.height),0,0);basePixels=baseCtx.getImageData(0,0,p.width,p.height).data;buildBarrierMask({data:basePixels,width:p.width,height:p.height});const arr=await unpackPixels(p.current||p.base);ctx.putImageData(new ImageData(new Uint8ClampedArray(arr),p.width,p.height),0,0);project.events=[];undoStack=[];redoStack=[];status('Opened '+p.name+'.');}
       const strengthInput=$('cmStrength'),strengthValue=$('cmStrengthValue'),smoothInput=$('cmSmooth');function rebuildProtection(){if(!project||!baseCanvas.width)return;basePixels=baseCtx.getImageData(0,0,baseCanvas.width,baseCanvas.height).data;buildBarrierMask({data:basePixels,width:baseCanvas.width,height:baseCanvas.height});}strengthInput.addEventListener('input',()=>{strengthValue.value=strengthInput.value;strengthValue.textContent=strengthInput.value;rebuildProtection();});smoothInput.addEventListener('change',rebuildProtection);function undo(){if(!undoStack.length)return;redoStack.push(ctx.getImageData(0,0,canvas.width,canvas.height));ctx.putImageData(undoStack.pop(),0,0);saveCurrentDrawing();} function redo(){if(!redoStack.length)return;undoStack.push(ctx.getImageData(0,0,canvas.width,canvas.height));ctx.putImageData(redoStack.pop(),0,0);saveCurrentDrawing();} $('cmUndo').onclick=undo;$('cmRedo').onclick=redo; document.addEventListener('keydown',e=>{if($('cmEditor').hidden||!(e.ctrlKey||e.metaKey)||e.altKey)return;const t=e.target;if(t&&(/INPUT|TEXTAREA|SELECT/.test(t.tagName)||t.isContentEditable))return;const k=e.key.toLowerCase();if(k==='z'){e.preventDefault();if(e.shiftKey)redo();else undo();}else if(k==='y'){e.preventDefault();redo();}});
       $('cmSave').onclick=()=>{if(project)putProject().then(()=>status('Saved to Google Drive.')).catch(e=>status(e.message||'Could not save to Google Drive.'));else status('Add an image first.');};
