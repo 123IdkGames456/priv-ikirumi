@@ -403,6 +403,8 @@
           <label>Tool <select id="cmTool"><option value="brush">Brush</option><option value="bucket">Fill</option><option value="eraser">Eraser</option></select></label>
           <label>Color <input id="cmColor" type="color" value="#e95d91"></label>
           <label>Brush size <input id="cmSize" type="range" min="1" max="64" value="8"></label>
+          <label>Opacity <input id="cmOpacity" type="range" min="1" max="100" value="100"><output id="cmOpacityValue">100%</output></label>
+          <label>Blend <select id="cmBlend"><option value="source-over">Normal</option><option value="multiply">Multiply</option><option value="screen">Screen</option><option value="overlay">Overlay</option><option value="darken">Darken</option><option value="lighten">Lighten</option></select></label>
           <label class="cm-check"><input id="cmAnti" type="checkbox" checked> Protect line art</label>
           <label>Line strength <input id="cmStrength" type="range" min="0" max="255" value="18"><output id="cmStrengthValue">18</output></label>
           <label class="cm-check"><input id="cmSmooth" type="checkbox"> Smooth edges</label>
@@ -1470,7 +1472,8 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       async function saveProjectToDrive(p){
         p.updated=Date.now();
         p.history=await compressedHistory(p.events||[]);
-        p.current=await compressPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data);
+        if(p===project&&canvas.width===p.width&&canvas.height===p.height)p.current=await compressPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data);
+        if(!p.current)throw new Error('This drawing has no current image data to save.');
         const oldId=p.driveFileId||null;
         if(!Number.isInteger(p.drawingNumber)||p.drawingNumber<1){
           const existing=await listDriveProjects();
@@ -1481,7 +1484,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         const payload={id:p.id,name:p.name,drawingNumber:p.drawingNumber,created:p.created,updated:p.updated,width:p.width,height:p.height,base:p.base,current:p.current,history:p.history};
         const uploaded=await uploadProjectFile(filename,payload);
         p.driveFileId=uploaded.id;
-        if(oldId&&oldId!==uploaded.id)await globalFilesRequest({action:'delete',folder:driveFolderId,fileId:oldId});
+        if(oldId&&oldId!==uploaded.id){const removed=await globalFilesRequest({action:'delete',folder:driveFolderId,fileId:oldId});if(!removed||removed.ok===false)throw new Error('Saved the new copy, but could not remove the previous Drive file.');}
         projectsCache=projectsCache.filter(x=>x.id!==p.id);projectsCache.push(p);
         renderProjects();
       }
@@ -1497,7 +1500,8 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
             p.driveFileId=file.id;p.events=await unpackHistory(p.history);rows.push(p);
           }catch(e){problems.push((file.name||'A Drive file')+': '+(e&&e.message?e.message:'could not decode project data'));}
         }
-        const newest=new Map();for(const p of rows){const prior=newest.get(p.id);if(!prior||(p.updated||0)>(prior.updated||0))newest.set(p.id,p);}
+        const newest=new Map(),duplicateFiles=[];for(const p of rows){const prior=newest.get(p.id);if(!prior||(p.updated||0)>(prior.updated||0)){if(prior)duplicateFiles.push(prior.driveFileId);newest.set(p.id,p);}else duplicateFiles.push(p.driveFileId);}
+        for(const fileId of duplicateFiles){if(fileId)await globalFilesRequest({action:'delete',folder:driveFolderId,fileId});}
         projectsCache=Array.from(newest.values()).sort((x,y)=>(y.updated||0)-(x.updated||0));
         if(!projectsCache.length&&files.length)throw new Error('Found '+files.length+' JSON file(s) in the Color Me Drive folder, but could not load them. '+(problems[0]||'The files do not contain a readable Color Me project.'));
         if(projectsCache.length&&problems.length)status('Loaded '+projectsCache.length+' drawing(s); skipped '+problems.length+' unreadable file(s).');
@@ -1506,7 +1510,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       async function renderProjects(){
         const el=$('cmProjects');el.replaceChildren();
         try{const rows=await getProjects();if(!rows.length){const p=document.createElement('p');p.className='status';p.textContent='No drawings in Google Drive yet. Choose “Add images” to create your first project.';el.append(p);return;}
-          for(const p of rows){const card=document.createElement('article');card.className='cm-card';const thumb=document.createElement('div');thumb.className='cm-thumb';const img=document.createElement('img');img.alt='Preview of '+p.name;try{const pixels=await unpackPixels(p.current||p.base);const c=document.createElement('canvas');c.width=p.width;c.height=p.height;c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels),p.width,p.height),0,0);img.src=c.toDataURL('image/jpeg',.76);}catch(_){img.alt='Preview unavailable';}thumb.append(img);const info=document.createElement('div');info.className='cm-card-info';const name=document.createElement('div');name.className='cm-card-name';name.textContent=p.name;const actions=document.createElement('div');actions.className='cm-card-actions';const draw=document.createElement('button');draw.type='button';draw.textContent='✎ Draw';draw.onclick=()=>loadProject(p).then(openEditor).catch(e=>status(e.message));actions.append(draw);info.append(name,actions);card.append(thumb,info);el.append(card);}
+          for(const p of rows){const card=document.createElement('article');card.className='cm-card';const thumb=document.createElement('div');thumb.className='cm-thumb';const img=document.createElement('img');img.alt='Preview of '+p.name;try{const pixels=await unpackPixels(p.current||p.base);const c=document.createElement('canvas');c.width=p.width;c.height=p.height;c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels),p.width,p.height),0,0);img.src=c.toDataURL('image/jpeg',.76);}catch(_){img.alt='Preview unavailable';}thumb.append(img);const info=document.createElement('div');info.className='cm-card-info';const name=document.createElement('div');name.className='cm-card-name';name.textContent=p.name;const actions=document.createElement('div');actions.className='cm-card-actions';const draw=document.createElement('button');draw.type='button';draw.textContent='✎ Draw';draw.onclick=()=>loadProject(p).then(openEditor).catch(e=>status(e.message));const remove=document.createElement('button');remove.type='button';remove.textContent='Delete';remove.onclick=async()=>{if(!confirm('Permanently delete “'+p.name+'” from Color Me?'))return;remove.disabled=true;try{const result=await globalFilesRequest({action:'delete',folder:driveFolderId,fileId:p.driveFileId});if(!result||result.ok===false)throw new Error(result&&result.error||'Drive could not delete this drawing.');projectsCache=projectsCache.filter(x=>x.id!==p.id);if(project&&project.id===p.id){project=null;$('cmEditor').hidden=true;document.body.classList.remove('cm-drawing');$('colorMePanel').style.display='block';}await renderProjects();status('Drawing deleted from Google Drive.');}catch(err){remove.disabled=false;status(err.message||'Could not delete drawing.');}};actions.append(draw,remove);info.append(name,actions);card.append(thumb,info);el.append(card);}
         }catch(e){const p=document.createElement('p');p.className='status';p.textContent=e.message||'Could not load drawings from Google Drive.';el.append(p);status('Google Drive storage is unavailable.');}
       }
       async function migrateLegacyProjects(){
@@ -1537,8 +1541,8 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         return new Promise((resolve,reject)=>{
           const url=URL.createObjectURL(file),img=new Image();
           img.onload=()=>{try{
-            const maxSide=8192,maxPixels=32000000,scale=Math.min(1,maxSide/Math.max(img.naturalWidth,img.naturalHeight),Math.sqrt(maxPixels/(img.naturalWidth*img.naturalHeight)));
-            canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+            // Preserve native dimensions; the browser/device still sets the practical canvas limit.
+            canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
             ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.filter='grayscale(1)';ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(img,0,0,canvas.width,canvas.height);ctx.restore();
             setBaseFromCanvas();resolve();
           }catch(err){reject(err);}finally{URL.revokeObjectURL(url);}};
@@ -1555,13 +1559,14 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         paintCtx.clearRect(x0,y0,w,h);paintCtx.save();paintCtx.strokeStyle='#fff';paintCtx.lineWidth=size;paintCtx.lineCap='round';paintCtx.lineJoin='round';paintCtx.beginPath();paintCtx.moveTo(a.x,a.y);paintCtx.lineTo(b.x,b.y);paintCtx.stroke();paintCtx.restore();
         return{image:paintCtx.getImageData(x0,y0,w,h),x0,y0,w,h};
       }
+      function blendPixel(dst,src,mode){if(mode==='multiply')return dst*src/255;if(mode==='screen')return 255-(255-dst)*(255-src)/255;if(mode==='overlay')return dst<128?2*dst*src/255:255-2*(255-dst)*(255-src)/255;if(mode==='darken')return Math.min(dst,src);if(mode==='lighten')return Math.max(dst,src);return src;}
       function drawClippedSegment(a,b,color,size,regionMask){
         const m=segmentAlpha(a,b,size,segmentBounds(a,b,size));if(!m)return;
-        const{image,x0,y0,w,h}=m,target=ctx.getImageData(x0,y0,w,h),hex=color.slice(1),rgb=[parseInt(hex.slice(0,2),16),parseInt(hex.slice(2,4),16),parseInt(hex.slice(4,6),16)],useProtection=$('cmAnti').checked&&barrierMask;
+        const{image,x0,y0,w,h}=m,target=ctx.getImageData(x0,y0,w,h),hex=color.slice(1),rgb=[parseInt(hex.slice(0,2),16),parseInt(hex.slice(2,4),16),parseInt(hex.slice(4,6),16)],useProtection=$('cmAnti').checked&&barrierMask,opacity=Number($('cmOpacity').value)/100,mode=$('cmBlend').value;
         for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){
           const k=(yy*w+xx)*4,alpha=image.data[k+3]/255;if(!alpha)continue;const gi=(y0+yy)*canvas.width+x0+xx;
-          if(regionMask&&!regionMask[gi])continue;const protect=useProtection?barrierMask[gi]/255:0,sa=alpha*(1-protect);if(sa<=0)continue;
-          for(let c=0;c<3;c++)target.data[k+c]=Math.round(rgb[c]*sa+target.data[k+c]*(1-sa));
+          if(regionMask&&!regionMask[gi])continue;const protect=useProtection?barrierMask[gi]/255:0,sa=alpha*(1-protect)*opacity;if(sa<=0)continue;
+          for(let c=0;c<3;c++){const blended=blendPixel(target.data[k+c],rgb[c],mode);target.data[k+c]=Math.round(blended*sa+target.data[k+c]*(1-sa));}
         }
         ctx.putImageData(target,x0,y0);paintCtx.clearRect(x0,y0,w,h);
       }
@@ -1610,10 +1615,10 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         const w=canvas.width,h=canvas.height,sx=Math.floor(x),sy=Math.floor(y);if(sx<0||sy<0||sx>=w||sy>=h)return;
         const img=ctx.getImageData(0,0,w,h),d=img.data,source=basePixels,pos=(sy*w+sx)*4,target=[source[pos],source[pos+1],source[pos+2]];
         if($('cmAnti').checked&&barrierMask&&barrierMask[sy*w+sx]>=128){status('Tap inside a drawable area, not on the protected outline.');return;}
-        const hex=color.slice(1),fill=[parseInt(hex.slice(0,2),16),parseInt(hex.slice(2,4),16),parseInt(hex.slice(4,6),16)],seen=new Uint8Array(w*h),stack=[sy*w+sx],tol=90;
+        const hex=color.slice(1),fill=[parseInt(hex.slice(0,2),16),parseInt(hex.slice(2,4),16),parseInt(hex.slice(4,6),16)],seen=new Uint8Array(w*h),stack=[sy*w+sx],tol=90,opacity=Number($('cmOpacity').value)/100,mode=$('cmBlend').value;
         while(stack.length){const idx=stack.pop();if(seen[idx])continue;seen[idx]=1;if($('cmAnti').checked&&barrierMask&&barrierMask[idx]>=128)continue;const k=idx*4;
           if(Math.abs(source[k]-target[0])>tol||Math.abs(source[k+1]-target[1])>tol||Math.abs(source[k+2]-target[2])>tol)continue;
-          d[k]=fill[0];d[k+1]=fill[1];d[k+2]=fill[2];d[k+3]=255;const px=idx%w,py=(idx/w)|0;
+          for(let c=0;c<3;c++){const blended=blendPixel(d[k+c],fill[c],mode);d[k+c]=Math.round(blended*opacity+d[k+c]*(1-opacity));}d[k+3]=255;const px=idx%w,py=(idx/w)|0;
           if(px>0)stack.push(idx-1);if(px<w-1)stack.push(idx+1);if(py>0)stack.push(idx-w);if(py<h-1)stack.push(idx+w);
         }
         ctx.putImageData(img,0,0);
@@ -1623,7 +1628,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         if(!currentStroke)return;
         if(currentStroke.tool==='eraser'){restoreUnclippedBase(a,b,currentStroke.size);return;}
         if(currentStroke.regionMask){drawClippedSegment(a,b,currentStroke.color,currentStroke.size,currentStroke.regionMask);return;}
-        ctx.save();ctx.globalCompositeOperation='source-over';ctx.strokeStyle=currentStroke.color;ctx.lineWidth=currentStroke.size;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore();
+        ctx.save();ctx.globalCompositeOperation=$('cmBlend').value;ctx.globalAlpha=Number($('cmOpacity').value)/100;ctx.strokeStyle=currentStroke.color;ctx.lineWidth=currentStroke.size;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore();
       }
       canvas.addEventListener('pointerdown',e=>{
         if(!project||drawing)return;const p=point(e),tool=$('cmTool').value,color=$('cmColor').value,size=Number($('cmSize').value);
@@ -1647,6 +1652,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       $('cmAddBlank').onclick=async()=>{try{canvas.width=1600;canvas.height=1200;ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);setBaseFromCanvas();project={id:crypto.randomUUID(),name:'Blank canvas',created:Date.now(),updated:Date.now(),width:canvas.width,height:canvas.height,base:null,current:null,events:[],history:null,driveFileId:null};project.base=await compressPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data);project.current=project.base;undoStack=[];redoStack=[];await putProject();openEditor();status('Blank canvas created. Everything you draw can be erased back to white.');}catch(err){status(err.message||'Could not create a blank canvas.');}};
       $('cmUpload').onchange=async e=>{const files=Array.from(e.target.files||[]);if(!files.length)return;try{for(const file of files){await imageToCanvas(file);project={id:crypto.randomUUID(),name:file.name,created:Date.now(),updated:Date.now(),width:canvas.width,height:canvas.height,base:null,current:null,events:[],history:null,driveFileId:null};project.base=await compressPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data);project.current=project.base;undoStack=[];await putProject();status('Image saved to Google Drive. Choose Draw to start coloring.');}}catch(err){status(err.message||'Could not save image to Google Drive.');}e.target.value='';};
       async function loadProject(idOrProject){const p=typeof idOrProject==='object'&&idOrProject?idOrProject:(await getProjects()).find(x=>x.id===idOrProject);if(!p)throw new Error('That project could not be found in Google Drive.');project=p;canvas.width=p.width;canvas.height=p.height;const baseData=await unpackPixels(p.base||p.current);baseCanvas.width=p.width;baseCanvas.height=p.height;baseCtx=baseCanvas.getContext('2d',{willReadFrequently:true});baseCtx.putImageData(new ImageData(new Uint8ClampedArray(baseData),p.width,p.height),0,0);basePixels=baseCtx.getImageData(0,0,p.width,p.height).data;buildBarrierMask({data:basePixels,width:p.width,height:p.height});const arr=await unpackPixels(p.current||p.base);ctx.putImageData(new ImageData(new Uint8ClampedArray(arr),p.width,p.height),0,0);project.events=[];undoStack=[];redoStack=[];status('Opened '+p.name+'.');}
+      const opacityInput=$('cmOpacity'),opacityValue=$('cmOpacityValue');opacityInput.addEventListener('input',()=>{opacityValue.value=opacityInput.value+'%';opacityValue.textContent=opacityInput.value+'%';});
       const strengthInput=$('cmStrength'),strengthValue=$('cmStrengthValue'),smoothInput=$('cmSmooth');function rebuildProtection(){if(!project||!baseCanvas.width)return;basePixels=baseCtx.getImageData(0,0,baseCanvas.width,baseCanvas.height).data;buildBarrierMask({data:basePixels,width:baseCanvas.width,height:baseCanvas.height});}strengthInput.addEventListener('input',()=>{strengthValue.value=strengthInput.value;strengthValue.textContent=strengthInput.value;rebuildProtection();});smoothInput.addEventListener('change',rebuildProtection);function undo(){if(!undoStack.length)return;redoStack.push(ctx.getImageData(0,0,canvas.width,canvas.height));ctx.putImageData(undoStack.pop(),0,0);saveCurrentDrawing();} function redo(){if(!redoStack.length)return;undoStack.push(ctx.getImageData(0,0,canvas.width,canvas.height));ctx.putImageData(redoStack.pop(),0,0);saveCurrentDrawing();} $('cmUndo').onclick=undo;$('cmRedo').onclick=redo; document.addEventListener('keydown',e=>{if($('cmEditor').hidden||!(e.ctrlKey||e.metaKey)||e.altKey)return;const t=e.target;if(t&&(/INPUT|TEXTAREA|SELECT/.test(t.tagName)||t.isContentEditable))return;const k=e.key.toLowerCase();if(k==='z'){e.preventDefault();if(e.shiftKey)redo();else undo();}else if(k==='y'){e.preventDefault();redo();}});
       $('cmSave').onclick=()=>{if(project)putProject().then(()=>status('Saved to Google Drive.')).catch(e=>status(e.message||'Could not save to Google Drive.'));else status('Add an image first.');};
       function fitCanvasToScreen(){const workspace=$('cmCanvas').parentElement;if(!workspace||!canvas.width||!canvas.height)return;const availableWidth=Math.max(1,workspace.clientWidth-24),availableHeight=Math.max(1,workspace.clientHeight-24),scale=Math.min(availableWidth/canvas.width,availableHeight/canvas.height);canvas.style.width=Math.max(1,Math.floor(canvas.width*scale))+'px';canvas.style.height=Math.max(1,Math.floor(canvas.height*scale))+'px';}
