@@ -1488,7 +1488,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         const files=await listDriveProjects(), rows=[], problems=[];
         for(const file of files){
           const result=await globalFilesRequest({action:'getFile',fileId:file.id});
-          if(!result||!result.ok||!result.file||typeof result.file.content!=='string'){problems.push((file.name||'A Drive file')+': Drive could not return its text content');continue;}
+          if(!result||!result.ok||!result.file||typeof result.file.content!=='string'){const detail=!result?'No response from the Drive API':(result.error||('API response fields: '+Object.keys(result).join(', ')+(result.file?' · file fields: '+Object.keys(result.file).join(', '):' · no file object')));problems.push((file.name||'A Drive file')+': '+detail);continue;}
           try{
             const p=JSON.parse(result.file.content);
             if(!p||!p.id||!p.base||!p.width||!p.height){problems.push((file.name||'A Drive file')+': file is not a valid Color Me project');continue;}
