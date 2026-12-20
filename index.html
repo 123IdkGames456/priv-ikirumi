@@ -1445,6 +1445,17 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       function openCopyDb(){if(copyDbPromise)return copyDbPromise;copyDbPromise=new Promise((resolve,reject)=>{const req=indexedDB.open('colorMeCopyLibraryV1',1);req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('images'))db.createObjectStore('images',{keyPath:'id'});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error||new Error('Could not open the image library.'));});return copyDbPromise;}
       async function saveCopyImage(file){const folder=await ensureCopyFolder();return uploadBlobFile(file,file.name,folder);}
       async function listCopyImages(){const folder=await ensureCopyFolder();const data=await globalFilesRequest({action:'list',folder});if(!data||!data.ok)throw new Error('Could not load the Copy library from Google Drive.');return (data.files||[]).filter(x=>(x.mimeType||'').startsWith('image/'));}
+      async function migrateLocalCopyImages(){
+        try{
+          const db=await openCopyDb();
+          const local=await new Promise((resolve,reject)=>{const tx=db.transaction('images','readonly'),req=tx.objectStore('images').getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);});
+          if(!local.length)return;
+          const folder=await ensureCopyFolder(),data=await globalFilesRequest({action:'list',folder});
+          if(!data||!data.ok)return;
+          const names=new Set((data.files||[]).map(x=>String(x.name||'').toLowerCase()));
+          for(const item of local){if(!item.blob||names.has(String(item.name||'').toLowerCase()))continue;try{await uploadBlobFile(item.blob,item.name||'Imported image',folder);names.add(String(item.name||'').toLowerCase());}catch(e){status('Some older local Copy images could not be transferred: '+(e.message||'upload failed'));}}
+        }catch(e){status('Older local Copy images are still stored in this browser, but could not be transferred to Drive.');}
+      }
       function status(t){$('cmStatus').textContent=t;}
       function snapshot(){undoStack.push(ctx.getImageData(0,0,canvas.width,canvas.height));if(undoStack.length>25)undoStack.shift();redoStack=[];}
       function bytesToBase64(bytes){let binary='';for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary);}
@@ -1715,7 +1726,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       function openEditor(){$('colorMePanel').style.display='none';$('cmEditor').hidden=false;document.body.classList.add('cm-drawing');$('cmEditorTitle').textContent=project?project.name:'Color Me';requestAnimationFrame(fitCanvasToScreen);}
       function closeEditor(){if(project)putProject().catch(e=>status(e.message||'Could not save to Google Drive.'));$('cmEditor').hidden=true;document.body.classList.remove('cm-drawing');$('colorMePanel').style.display='block';}
       $('cmBack').onclick=closeEditor;
-      (async()=>{try{await ensureDriveFolder();await migrateLegacyProjects();await renderProjects();}catch(e){status(e.message||'Google Drive storage is unavailable.');}})();
+      (async()=>{try{await ensureDriveFolder();await migrateLocalCopyImages();await migrateLegacyProjects();await renderProjects();}catch(e){status(e.message||'Google Drive storage is unavailable.');}})();
     })();
   </script>
 </body>
