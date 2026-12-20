@@ -1520,7 +1520,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       let barrierMask=null,basePixels=null;
       function buildBarrierMask(imageData){
         const d=imageData.data,total=imageData.width*imageData.height,mask=new Uint8Array(total);
-        const threshold=Number($('cmStrength')?.value||18),edgeLimit=Math.min(255,threshold+72);
+        const threshold=Number($('cmStrength')?.value||18),edgeLimit=Math.min(255,threshold+192);
         for(let i=0,p=0;i<total;i++,p+=4){
           const lum=.2126*d[p]+.7152*d[p+1]+.0722*d[p+2];
           // Include anti-aliased dark edge pixels in the protected line, not just pure black pixels.
