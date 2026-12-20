@@ -1443,8 +1443,8 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       let driveFolderId=null, saveQueue=Promise.resolve(), projectsCache=[];
       let copyDbPromise=null;
       function openCopyDb(){if(copyDbPromise)return copyDbPromise;copyDbPromise=new Promise((resolve,reject)=>{const req=indexedDB.open('colorMeCopyLibraryV1',1);req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('images'))db.createObjectStore('images',{keyPath:'id'});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error||new Error('Could not open the image library.'));});return copyDbPromise;}
-      async function saveCopyImage(file){const db=await openCopyDb();const item={id:crypto.randomUUID(),name:file.name,blob:file,created:Date.now()};await new Promise((resolve,reject)=>{const tx=db.transaction('images','readwrite');tx.objectStore('images').put(item);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}
-      async function listCopyImages(){const db=await openCopyDb();return new Promise((resolve,reject)=>{const tx=db.transaction('images','readonly'),req=tx.objectStore('images').getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);});}
+      async function saveCopyImage(file){const folder=await ensureCopyFolder();return uploadBlobFile(file,file.name,folder);}
+      async function listCopyImages(){const folder=await ensureCopyFolder();const data=await globalFilesRequest({action:'list',folder});if(!data||!data.ok)throw new Error('Could not load the Copy library from Google Drive.');return (data.files||[]).filter(x=>(x.mimeType||'').startsWith('image/'));}
       function status(t){$('cmStatus').textContent=t;}
       function snapshot(){undoStack.push(ctx.getImageData(0,0,canvas.width,canvas.height));if(undoStack.length>25)undoStack.shift();redoStack=[];}
       function bytesToBase64(bytes){let binary='';for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary);}
@@ -1462,51 +1462,79 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         if(!folder)throw new Error('Google Drive did not return the Color Me folder.');
         driveFolderId=folder.id;return driveFolderId;
       }
-      async function listDriveProjects(){const folder=await ensureDriveFolder();const data=await globalFilesRequest({action:'list',folder});if(!data||!data.ok)throw new Error('Could not list Color Me projects in Google Drive.');return (data.files||[]).filter(x=>String(x.name||'').toLowerCase().endsWith('.json'));}
-      async function uploadProjectFile(filename,payload){
-        const folder=await ensureDriveFolder();
+      async function ensureCopyFolder(){
+        const root=await ensureDriveFolder();const data=await globalFilesRequest({action:'list',folder:root});
+        if(!data||!data.ok)throw new Error('Could not open the Color Me folder in Google Drive.');
+        let folder=(data.folders||[]).find(x=>(x.name||'').toLowerCase()==='copy library');
+        if(!folder){const made=await globalFilesRequest({action:'createFolder',folder:root,name:'Copy Library'});if(!made||!made.ok)throw new Error('Could not create the Copy Library folder.');const again=await globalFilesRequest({action:'list',folder:root});folder=(again&&again.folders||[]).find(x=>(x.name||'').toLowerCase()==='copy library');}
+        if(!folder)throw new Error('Google Drive did not return the Copy Library folder.');return folder.id;
+      }
+      async function listDriveProjects(){
+        const root=await ensureDriveFolder(),data=await globalFilesRequest({action:'list',folder:root});
+        if(!data||!data.ok)throw new Error('Could not list Color Me projects in Google Drive.');
+        const items=(data.files||[]).filter(x=>String(x.name||'').toLowerCase().endsWith('.json')).map(x=>({name:x.name,fileId:x.id,folderId:null}));
+        for(const folder of (data.folders||[])){
+          if((folder.name||'').toLowerCase()==='copy library')continue;
+          const inside=await globalFilesRequest({action:'list',folder:folder.id});
+          if(inside&&inside.ok){const drawing=(inside.files||[]).find(x=>(x.name||'').toLowerCase()==='drawing.json');if(drawing)items.push({name:folder.name,fileId:drawing.id,folderId:folder.id});}
+        }
+        return items;
+      }
+      async function uploadBlobFile(blob,filename,targetFolder){
+        const folder=targetFolder||await ensureDriveFolder();
         const before=await globalFilesRequest({action:'list',folder});
-        if(!before||!before.ok)throw new Error('Could not check existing Drive files before saving.');
+        if(!before||!before.ok)throw new Error('Could not check existing Drive files before uploading.');
         const previousIds=new Set((before.files||[]).map(x=>String(x.id)));
-        const blob=new Blob([JSON.stringify(payload)],{type:'application/json'});
-        if(blob.size>14*1024*1024)throw new Error('This project is too large to save to Drive (14 MB limit).');
-        const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=()=>reject(new Error('Could not prepare the drawing for Drive.'));reader.readAsDataURL(blob);});
-        const body=new URLSearchParams();body.set('file',base64);body.set('filename',filename);body.set('mimeType','application/json');body.set('folder',folder);
+        const fileBlob=blob instanceof Blob?blob:new Blob([blob],{type:'application/octet-stream'});
+        if(fileBlob.size>16*1024*1024)throw new Error('This file is too large to upload through the web app (16 MB maximum).');
+        const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=()=>reject(new Error('Could not prepare the file for Google Drive.'));reader.readAsDataURL(fileBlob);});
+        const body=new URLSearchParams();body.set('file',base64);body.set('filename',filename);body.set('mimeType',fileBlob.type||'application/octet-stream');body.set('folder',folder);
         await fetch(GLOBAL_FILES_API,{method:'POST',mode:'no-cors',body});
-        for(let attempt=0;attempt<12;attempt++){await new Promise(resolve=>setTimeout(resolve,700));const check=await globalFilesRequest({action:'list',folder});if(check&&check.ok){const found=(check.files||[]).find(x=>x.name===filename&&!previousIds.has(String(x.id)));if(found)return found;}}
-        throw new Error('Google Drive did not confirm the new save file. Your project has not been marked as saved.');
+        for(let attempt=0;attempt<14;attempt++){await new Promise(resolve=>setTimeout(resolve,700));const check=await globalFilesRequest({action:'list',folder});if(check&&check.ok){const found=(check.files||[]).find(x=>x.name===filename&&!previousIds.has(String(x.id)));if(found)return found;}}
+        throw new Error('Google Drive did not confirm the upload.');
+      }
+      async function uploadProjectFile(filename,payload,targetFolder){
+        const blob=new Blob([JSON.stringify(payload)],{type:'application/json'});
+        if(blob.size>14*1024*1024)throw new Error('This drawing data is too large to save to Drive (14 MB limit).');
+        return uploadBlobFile(blob,filename,targetFolder);
       }
       async function saveProjectToDrive(p){
         p.updated=Date.now();
         p.history=await compressedHistory(p.events||[]);
-        p.current=await compressPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data);
-        const oldId=p.driveFileId||null;
-        if(!Number.isInteger(p.drawingNumber)||p.drawingNumber<1){
-          const existing=await listDriveProjects();
-          const numbers=existing.map(file=>{const m=String(file.name||'').match(/^(\d+)\.json$/i);return m?Number(m[1]):0;});
-          p.drawingNumber=Math.max(0,...numbers)+1;
+        if(project&&p.id===project.id)p.current=await compressPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data);
+        if(!p.current)p.current=p.base;
+        const legacyFileId=p.driveFileId||null;
+        if(!p.folderId){
+          const root=await ensureDriveFolder(),data=await globalFilesRequest({action:'list',folder:root});
+          if(!data||!data.ok)throw new Error('Could not number the new drawing folder.');
+          const nums=(data.folders||[]).filter(x=>/^\d+$/.test(x.name||'')).map(x=>Number(x.name));
+          p.drawingNumber=Math.max(0,...nums)+1;
+          const made=await globalFilesRequest({action:'createFolder',folder:root,name:String(p.drawingNumber)});
+          if(!made||!made.ok||!made.folder)throw new Error('Could not create a folder for this drawing.');
+          p.folderId=made.folder.id;
         }
-        const filename=String(p.drawingNumber)+'.json';
-        const payload={id:p.id,name:p.name,drawingNumber:p.drawingNumber,created:p.created,updated:p.updated,width:p.width,height:p.height,base:p.base,current:p.current,history:p.history};
-        const uploaded=await uploadProjectFile(filename,payload);
-        p.driveFileId=uploaded.id;
-        const afterUpload=await listDriveProjects();
-        for(const duplicate of afterUpload){if(duplicate.name===filename&&String(duplicate.id)!==String(uploaded.id))await globalFilesRequest({action:'delete',folder:driveFolderId,fileId:duplicate.id});}
-        if(oldId&&String(oldId)!==String(uploaded.id))await globalFilesRequest({action:'delete',folder:driveFolderId,fileId:oldId});
-        projectsCache=projectsCache.filter(x=>x.id!==p.id);projectsCache.push(p);
-        renderProjects();
+        if(!p.originalFileId){
+          const originalBlob=await new Promise((resolve,reject)=>baseCanvas.toBlob(b=>b?resolve(b):reject(new Error('Could not prepare the original image.')),'image/png'));
+          const original=await uploadBlobFile(originalBlob,'original.png',p.folderId);p.originalFileId=original.id;
+        }
+        const payload={id:p.id,name:p.name,drawingNumber:p.drawingNumber,created:p.created,updated:p.updated,width:p.width,height:p.height,base:p.base,current:p.current,history:p.history,originalFileId:p.originalFileId,folderId:p.folderId};
+        const uploaded=await uploadProjectFile('drawing.json',payload,p.folderId);
+        const oldDrawingId=p.drawingFileId||null;p.drawingFileId=uploaded.id;p.driveFileId=uploaded.id;
+        if(oldDrawingId&&String(oldDrawingId)!==String(uploaded.id))await globalFilesRequest({action:'delete',folder:p.folderId,fileId:oldDrawingId});
+        if(legacyFileId&&!p.folderId===false)await globalFilesRequest({action:'delete',folder:driveFolderId,fileId:legacyFileId});
+        projectsCache=projectsCache.filter(x=>x.id!==p.id);projectsCache.push(p);renderProjects();
       }
       function putProject(){if(!project)return Promise.resolve();const task=saveQueue.then(()=>saveProjectToDrive(project));saveQueue=task.catch(()=>{});return task;}
       async function getProjects(){
         const files=await listDriveProjects(), rows=[], problems=[];
         for(const file of files){
-          const result=await globalFilesRequest({action:'getFile',fileId:file.id});
-          if(!result||!result.ok||!result.file||typeof result.file.content!=='string'){const detail=!result?'No response from the Drive API':(result.error||('API response fields: '+Object.keys(result).join(', ')+(result.file?' · file fields: '+Object.keys(result.file).join(', '):' · no file object')));problems.push((file.name||'A Drive file')+': '+detail);continue;}
+          const result=await globalFilesRequest({action:'getFile',fileId:file.fileId});
+          if(!result||!result.ok||!result.file||typeof result.file.content!=='string'){const detail=!result?'No response from the Drive API':(result.error||'The drawing data could not be read.');problems.push((file.name||'A Drive drawing')+': '+detail);continue;}
           try{
             const p=JSON.parse(result.file.content);
-            if(!p||!p.id||!p.base||!p.width||!p.height){problems.push((file.name||'A Drive file')+': file is not a valid Color Me project');continue;}
-            p.driveFileId=file.id;p.events=await unpackHistory(p.history);rows.push(p);
-          }catch(e){problems.push((file.name||'A Drive file')+': '+(e&&e.message?e.message:'could not decode project data'));}
+            if(!p||!p.id||!p.base||!p.width||!p.height){problems.push((file.name||'A Drive drawing')+': file is not a valid Color Me project');continue;}
+            p.driveFileId=file.fileId;p.drawingFileId=file.folderId?file.fileId:null;p.folderId=file.folderId||p.folderId||null;p.events=await unpackHistory(p.history);rows.push(p);
+          }catch(e){problems.push((file.name||'A Drive drawing')+': '+(e&&e.message?e.message:'could not decode project data'));}
         }
         const newest=new Map();for(const p of rows){const prior=newest.get(p.id);if(!prior||(p.updated||0)>(prior.updated||0))newest.set(p.id,p);}
         projectsCache=Array.from(newest.values()).sort((x,y)=>(y.updated||0)-(x.updated||0));
@@ -1517,13 +1545,16 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       async function renderCopies(){
         const el=$('cmCopies');el.replaceChildren();
         try{
-          const [copies,drawings]=await Promise.all([listCopyImages(),getProjects()]);
-          const addCard=(name,src,actionLabel,onAction)=>{const card=document.createElement('article');card.className='cm-card';const thumb=document.createElement('div');thumb.className='cm-thumb';const img=document.createElement('img');img.alt='Preview of '+name;img.src=src;thumb.append(img);const info=document.createElement('div');info.className='cm-card-info';const title=document.createElement('div');title.className='cm-card-name';title.textContent=name;const actions=document.createElement('div');actions.className='cm-card-actions';const btn=document.createElement('button');btn.type='button';btn.textContent=actionLabel;btn.onclick=onAction;actions.append(btn);info.append(title,actions);card.append(thumb,info);el.append(card);};
-          for(const item of copies){const url=URL.createObjectURL(item.blob);addCard(item.name,url,'Draw',async()=>{try{await imageToCanvas(item.blob);await createProjectFromCurrentImage(item.name);openEditor();status('A separate drawing copy is ready. The library image is unchanged.');}catch(e){status(e.message||'Could not create drawing copy.');}});}
-          if(drawings.length){const heading=document.createElement('h3');heading.className='cm-copy-section';heading.textContent='Copies from your existing drawings';el.append(heading);}
-          for(const p of drawings){try{const data=await unpackPixels(p.base||p.current);const preview=document.createElement('canvas');preview.width=p.width;preview.height=p.height;preview.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data),p.width,p.height),0,0);addCard(p.name,preview.toDataURL('image/jpeg',.76),'Draw a copy',async()=>{try{await createProjectFromPixels(p.name+' copy',p.width,p.height,data);openEditor();status('A separate copy is ready. Your original drawing is unchanged.');}catch(e){status(e.message||'Could not create drawing copy.');}});}catch(_){}}
-          if(!copies.length&&!drawings.length){const empty=document.createElement('p');empty.className='status';empty.textContent='No reference images yet. Import images above, or your saved drawings will appear here.';el.append(empty);}
-        }catch(e){status(e.message||'Could not load the image library.');}
+          const copies=await listCopyImages();
+          for(const item of copies){
+            const result=await globalFilesRequest({action:'getFile',fileId:item.id});
+            if(!result||!result.ok||!result.file||!result.file.dataBase64)continue;
+            const bytes=base64ToBytes(result.file.dataBase64),blob=new Blob([bytes],{type:result.file.mimeType||item.mimeType||'image/png'}),url=URL.createObjectURL(blob);
+            const card=document.createElement('article');card.className='cm-card';const thumb=document.createElement('div');thumb.className='cm-thumb';const img=document.createElement('img');img.alt='Original library image '+item.name;img.src=url;thumb.append(img);
+            const info=document.createElement('div');info.className='cm-card-info';const title=document.createElement('div');title.className='cm-card-name';title.textContent=item.name;const actions=document.createElement('div');actions.className='cm-card-actions';const btn=document.createElement('button');btn.type='button';btn.textContent='Draw';btn.onclick=async()=>{try{await imageToCanvas(blob);await createProjectFromCurrentImage(item.name);openEditor();status('A separate drawing copy was created. The original in Copy stays unchanged.');}catch(e){status(e.message||'Could not create drawing copy.');}};actions.append(btn);info.append(title,actions);card.append(thumb,info);el.append(card);
+          }
+          if(!copies.length){const empty=document.createElement('p');empty.className='status';empty.textContent='No original images yet. Import images to keep reusable copies here.';el.append(empty);}
+        }catch(e){status(e.message||'Could not load the Copy library.');}
       }
       async function createProjectFromCurrentImage(name){const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;await createProjectFromPixels(name,canvas.width,canvas.height,pixels);}
       async function createProjectFromPixels(name,width,height,pixels){
