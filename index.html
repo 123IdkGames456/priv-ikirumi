@@ -1511,26 +1511,121 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
           await new Promise(resolve=>{const req=indexedDB.deleteDatabase(dbName);req.onsuccess=req.onerror=req.onblocked=resolve;});status('Existing drawings were transferred to Google Drive.');
         }catch(e){if(db)try{db.close();}catch{}status('Drive transfer needs attention: '+(e.message||'could not move old drawings.'));}
       }
-      let barrierMask=null,regionMap=null,activeRegion=0;
-      function buildBarrierMask(imageData){const d=imageData.data,total=imageData.width*imageData.height,mask=new Uint8Array(total),threshold=Number($('cmStrength')?.value||18),smooth=$('cmSmooth')?.checked||false,feather=48;for(let i=0,p=0;i<total;i++,p+=4){const lum=.2126*d[p]+.7152*d[p+1]+.0722*d[p+2];if(!smooth)mask[i]=lum<=threshold?255:0;else{const t=Math.max(0,Math.min(1,(threshold+feather-lum)/feather));const eased=t*t*(3-2*t);mask[i]=Math.round(eased*255);}}barrierMask=mask;regionMap=null;}
-      function imageToCanvas(file){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{const maxSide=8192,maxPixels=32000000,scale=Math.min(1,maxSide/Math.max(img.naturalWidth,img.naturalHeight),Math.sqrt(maxPixels/(img.naturalWidth*img.naturalHeight)));canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.filter='grayscale(1)';ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(img,0,0,canvas.width,canvas.height);ctx.filter='none';buildBarrierMask(ctx.getImageData(0,0,canvas.width,canvas.height));baseCanvas.width=canvas.width;baseCanvas.height=canvas.height;baseCtx=baseCanvas.getContext('2d');baseCtx.drawImage(canvas,0,0);URL.revokeObjectURL(url);resolve();};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Could not open that image.'));};img.src=url;});}
-      function drawClippedSegment(a,b,color,size,erase=false,regionMask=null){if((!$('cmAnti').checked||!barrierMask)&&!regionMask){if(erase)restoreUnclippedBase(a,b,size);else{ctx.save();ctx.strokeStyle=color;ctx.lineWidth=size;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore();}return;}if(paintLayer.width!==canvas.width||paintLayer.height!==canvas.height){paintLayer.width=canvas.width;paintLayer.height=canvas.height;paintCtx=paintLayer.getContext('2d',{willReadFrequently:true});}const pad=Math.ceil(size/2)+2,x0=Math.max(0,Math.floor(Math.min(a.x,b.x)-pad)),y0=Math.max(0,Math.floor(Math.min(a.y,b.y)-pad)),x1=Math.min(canvas.width,Math.ceil(Math.max(a.x,b.x)+pad)),y1=Math.min(canvas.height,Math.ceil(Math.max(a.y,b.y)+pad)),w=x1-x0,h=y1-y0;if(w<=0||h<=0)return;paintCtx.clearRect(x0,y0,w,h);paintCtx.save();paintCtx.strokeStyle=erase?'#fff':color;paintCtx.lineWidth=size;paintCtx.lineCap='round';paintCtx.lineJoin='round';paintCtx.beginPath();paintCtx.moveTo(a.x,a.y);paintCtx.lineTo(b.x,b.y);paintCtx.stroke();paintCtx.restore();const layer=paintCtx.getImageData(x0,y0,w,h),target=ctx.getImageData(x0,y0,w,h),base=erase?baseCtx.getImageData(x0,y0,w,h):null;for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const local=yy*w+xx,k=local*4,global=(y0+yy)*canvas.width+x0+xx,alpha=layer.data[k+3]/255;const protection=$('cmAnti').checked&&barrierMask?barrierMask[global]/255:0;if(!alpha||protection>=1||(regionMask&&!regionMask[global]))continue;if(erase){const ba=alpha*(1-protection),src=base.data;target.data[k]=Math.round(target.data[k]*(1-ba)+src[k]*ba);target.data[k+1]=Math.round(target.data[k+1]*(1-ba)+src[k+1]*ba);target.data[k+2]=Math.round(target.data[k+2]*(1-ba)+src[k+2]*ba);target.data[k+3]=Math.round(target.data[k+3]*(1-ba)+src[k+3]*ba);}else{const sa=alpha*(1-protection),da=target.data[k+3]/255,out=sa+da*(1-sa);for(let c=0;c<3;c++)target.data[k+c]=out?Math.round((layer.data[k+c]*sa+target.data[k+c]*da*(1-sa))/out):0;target.data[k+3]=Math.round(out*255);}}ctx.putImageData(target,x0,y0,w,h);paintCtx.clearRect(x0,y0,w,h);}
-      function restoreUnclippedBase(a,b,size){if(!baseCanvas.width)return;ctx.save();ctx.beginPath();ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=size;ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.clip();ctx.drawImage(baseCanvas,0,0);ctx.restore();}
-      function restoreBaseDot(p,size){restoreBaseSegment(p,p,size);}
-      function point(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height};}
-      function lineAllowed(x,y){if(!$('cmAnti').checked||!regionMap)return true;const px=Math.max(0,Math.min(canvas.width-1,Math.floor(x))),py=Math.max(0,Math.min(canvas.height-1,Math.floor(y)));return activeRegion>0&&regionMap[py*canvas.width+px]===activeRegion;}
-      function drawSegment(a,b,color,size){if(currentStroke&&currentStroke.tool==='brush'){drawClippedSegment(a,b,color,size,false,currentStroke.regionMask||null);return;}if($('cmAnti').checked){drawClippedSegment(a,b,color,size,true,null);return;}if(currentStroke&&currentStroke.tool==='eraser'){restoreUnclippedBase(a,b,size);return;}ctx.save();ctx.globalCompositeOperation='source-over';ctx.strokeStyle=color;ctx.lineWidth=size;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore();}
-      function buildBrushRegion(x,y){const w=canvas.width,h=canvas.height,sx=Math.max(0,Math.min(w-1,Math.floor(x))),sy=Math.max(0,Math.min(h-1,Math.floor(y))),img=ctx.getImageData(0,0,w,h),d=img.data,start=sy*w+sx,k0=start*4,target=[d[k0],d[k0+1],d[k0+2]],tol=36,seen=new Uint8Array(w*h),allowed=new Uint8Array(w*h),stack=[start];seen[start]=1;while(stack.length){const idx=stack.pop(),k=idx*4;if($('cmAnti').checked&&barrierMask&&barrierMask[idx]>=128)continue;if(Math.abs(d[k]-target[0])>tol||Math.abs(d[k+1]-target[1])>tol||Math.abs(d[k+2]-target[2])>tol)continue;allowed[idx]=1;const px=idx%w,py=(idx/w)|0;if(px>0&&!seen[idx-1]){seen[idx-1]=1;stack.push(idx-1);}if(px<w-1&&!seen[idx+1]){seen[idx+1]=1;stack.push(idx+1);}if(py>0&&!seen[idx-w]){seen[idx-w]=1;stack.push(idx-w);}if(py<h-1&&!seen[idx+w]){seen[idx+w]=1;stack.push(idx+w);}}return allowed;}
-      function bucket(x,y,color){const w=canvas.width,h=canvas.height,img=ctx.getImageData(0,0,w,h),d=img.data,sx=Math.floor(x),sy=Math.floor(y);if(sx<0||sy<0||sx>=w||sy>=h)return;if($('cmAnti').checked&&barrierMask&&barrierMask[sy*w+sx]>=128){status('That point is on the protected line art. Tap inside a drawable area to fill it.');return;}const pos=(sy*w+sx)*4,target=[d[pos],d[pos+1],d[pos+2]],hex=color.slice(1),fill=[parseInt(hex.slice(0,2),16),parseInt(hex.slice(2,4),16),parseInt(hex.slice(4,6),16),255];if(target.every((v,i)=>Math.abs(v-fill[i])<3))return;const seen=new Uint8Array(w*h),stack=[sy*w+sx],tol=36;while(stack.length){const idx=stack.pop();if(seen[idx])continue;seen[idx]=1;if($('cmAnti').checked&&barrierMask&&barrierMask[idx]>=128)continue;const k=idx*4;if(Math.abs(d[k]-target[0])>tol||Math.abs(d[k+1]-target[1])>tol||Math.abs(d[k+2]-target[2])>tol)continue;d[k]=fill[0];d[k+1]=fill[1];d[k+2]=fill[2];d[k+3]=255;const px=idx%w,py=(idx/w)|0;if(px>0)stack.push(idx-1);if(px<w-1)stack.push(idx+1);if(py>0)stack.push(idx-w);if(py<h-1)stack.push(idx+w);}ctx.putImageData(img,0,0);}
+      // Color Me drawing engine v2: immutable source image + region-masked brush + source-restoring eraser.
+      let barrierMask=null,basePixels=null;
+      function buildBarrierMask(imageData){
+        const d=imageData.data,total=imageData.width*imageData.height,mask=new Uint8Array(total);
+        const threshold=Number($('cmStrength')?.value||18),smooth=$('cmSmooth')?.checked||false,feather=48;
+        for(let i=0,p=0;i<total;i++,p+=4){
+          const lum=.2126*d[p]+.7152*d[p+1]+.0722*d[p+2];
+          if(!smooth)mask[i]=lum<=threshold?255:0;
+          else{const t=Math.max(0,Math.min(1,(threshold+feather-lum)/feather));mask[i]=Math.round(t*t*(3-2*t)*255);}
+        }
+        barrierMask=mask;
+      }
+      function setBaseFromCanvas(){
+        baseCanvas.width=canvas.width;baseCanvas.height=canvas.height;baseCtx=baseCanvas.getContext('2d',{willReadFrequently:true});
+        baseCtx.drawImage(canvas,0,0);basePixels=baseCtx.getImageData(0,0,canvas.width,canvas.height).data;
+        buildBarrierMask({data:basePixels,width:canvas.width,height:canvas.height});
+      }
+      function imageToCanvas(file){
+        return new Promise((resolve,reject)=>{
+          const url=URL.createObjectURL(file),img=new Image();
+          img.onload=()=>{try{
+            const maxSide=8192,maxPixels=32000000,scale=Math.min(1,maxSide/Math.max(img.naturalWidth,img.naturalHeight),Math.sqrt(maxPixels/(img.naturalWidth*img.naturalHeight)));
+            canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+            ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.filter='grayscale(1)';ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(img,0,0,canvas.width,canvas.height);ctx.restore();
+            setBaseFromCanvas();resolve();
+          }catch(err){reject(err);}finally{URL.revokeObjectURL(url);}};
+          img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Could not open that image.'));};img.src=url;
+        });
+      }
+      function segmentBounds(a,b,size){
+        const pad=Math.ceil(size/2)+2,x0=Math.max(0,Math.floor(Math.min(a.x,b.x)-pad)),y0=Math.max(0,Math.floor(Math.min(a.y,b.y)-pad));
+        return{x0,y0,x1:Math.min(canvas.width,Math.ceil(Math.max(a.x,b.x)+pad)),y1:Math.min(canvas.height,Math.ceil(Math.max(a.y,b.y)+pad))};
+      }
+      function segmentAlpha(a,b,size,bounds){
+        const{x0,y0,x1,y1}=bounds,w=x1-x0,h=y1-y0;if(w<=0||h<=0)return null;
+        if(paintLayer.width!==canvas.width||paintLayer.height!==canvas.height){paintLayer.width=canvas.width;paintLayer.height=canvas.height;paintCtx=paintLayer.getContext('2d',{willReadFrequently:true});}
+        paintCtx.clearRect(x0,y0,w,h);paintCtx.save();paintCtx.strokeStyle='#fff';paintCtx.lineWidth=size;paintCtx.lineCap='round';paintCtx.lineJoin='round';paintCtx.beginPath();paintCtx.moveTo(a.x,a.y);paintCtx.lineTo(b.x,b.y);paintCtx.stroke();paintCtx.restore();
+        return{image:paintCtx.getImageData(x0,y0,w,h),x0,y0,w,h};
+      }
+      function drawClippedSegment(a,b,color,size,regionMask){
+        const m=segmentAlpha(a,b,size,segmentBounds(a,b,size));if(!m)return;
+        const{image,x0,y0,w,h}=m,target=ctx.getImageData(x0,y0,w,h),hex=color.slice(1),rgb=[parseInt(hex.slice(0,2),16),parseInt(hex.slice(2,4),16),parseInt(hex.slice(4,6),16)],useProtection=$('cmAnti').checked&&barrierMask;
+        for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){
+          const k=(yy*w+xx)*4,alpha=image.data[k+3]/255;if(!alpha)continue;const gi=(y0+yy)*canvas.width+x0+xx;
+          if(regionMask&&!regionMask[gi])continue;const protect=useProtection?barrierMask[gi]/255:0,sa=alpha*(1-protect);if(sa<=0)continue;
+          for(let c=0;c<3;c++)target.data[k+c]=Math.round(rgb[c]*sa+target.data[k+c]*(1-sa));
+        }
+        ctx.putImageData(target,x0,y0);paintCtx.clearRect(x0,y0,w,h);
+      }
+      function restoreUnclippedBase(a,b,size){
+        if(!baseCanvas.width||!basePixels)return;const m=segmentAlpha(a,b,size,segmentBounds(a,b,size));if(!m)return;
+        const{image,x0,y0,w,h}=m,base=baseCtx.getImageData(x0,y0,w,h),target=ctx.getImageData(x0,y0,w,h);
+        for(let i=0;i<w*h;i++){const k=i*4,alpha=image.data[k+3]/255;if(!alpha)continue;for(let c=0;c<4;c++)target.data[k+c]=Math.round(base.data[k+c]*alpha+target.data[k+c]*(1-alpha));}
+        ctx.putImageData(target,x0,y0);paintCtx.clearRect(x0,y0,w,h);
+      }
+      function point(e){const r=canvas.getBoundingClientRect();return{x:Math.max(0,Math.min(canvas.width-1,(e.clientX-r.left)*canvas.width/r.width)),y:Math.max(0,Math.min(canvas.height-1,(e.clientY-r.top)*canvas.height/r.height))};}
+      function buildBrushRegion(x,y){
+        const w=canvas.width,h=canvas.height,total=w*h,sx=Math.max(0,Math.min(w-1,Math.floor(x))),sy=Math.max(0,Math.min(h-1,Math.floor(y)));
+        if(!basePixels)return null;const start=sy*w+sx,sk=start*4,tol=36,allowed=new Uint8Array(total),tr=basePixels[sk],tg=basePixels[sk+1],tb=basePixels[sk+2];
+        const matches=idx=>{if(allowed[idx]!==0)return false;if($('cmAnti').checked&&barrierMask&&barrierMask[idx]>=128)return false;const k=idx*4;return Math.abs(basePixels[k]-tr)<=tol&&Math.abs(basePixels[k+1]-tg)<=tol&&Math.abs(basePixels[k+2]-tb)<=tol;};
+        if(!matches(start)){status('Start the brush inside a color area, not on its outline.');return null;}
+        const stack=[start];allowed[start]=2;
+        while(stack.length){
+          const seed=stack.pop(),row=Math.floor(seed/w);let left=seed%w,right=left;
+          while(left>0&&matches(row*w+left-1))left--;while(right<w-1&&matches(row*w+right+1))right++;
+          for(let xx=left;xx<=right;xx++)allowed[row*w+xx]=1;
+          for(const ny of [row-1,row+1]){
+            if(ny<0||ny>=h)continue;let xx=left;
+            while(xx<=right){const idx=ny*w+xx;if(matches(idx)){allowed[idx]=2;stack.push(idx);while(xx<right&&matches(ny*w+xx+1)){xx++;allowed[ny*w+xx]=2;}}xx++;}
+          }
+        }
+        return allowed;
+      }
+      function bucket(x,y,color){
+        const w=canvas.width,h=canvas.height,sx=Math.floor(x),sy=Math.floor(y);if(sx<0||sy<0||sx>=w||sy>=h)return;
+        const img=ctx.getImageData(0,0,w,h),d=img.data,pos=(sy*w+sx)*4,target=[d[pos],d[pos+1],d[pos+2]];
+        if($('cmAnti').checked&&barrierMask&&barrierMask[sy*w+sx]>=128){status('Tap inside a drawable area, not on the protected outline.');return;}
+        const hex=color.slice(1),fill=[parseInt(hex.slice(0,2),16),parseInt(hex.slice(2,4),16),parseInt(hex.slice(4,6),16)],seen=new Uint8Array(w*h),stack=[sy*w+sx],tol=36;
+        while(stack.length){const idx=stack.pop();if(seen[idx])continue;seen[idx]=1;if($('cmAnti').checked&&barrierMask&&barrierMask[idx]>=128)continue;const k=idx*4;
+          if(Math.abs(d[k]-target[0])>tol||Math.abs(d[k+1]-target[1])>tol||Math.abs(d[k+2]-target[2])>tol)continue;
+          d[k]=fill[0];d[k+1]=fill[1];d[k+2]=fill[2];d[k+3]=255;const px=idx%w,py=(idx/w)|0;
+          if(px>0)stack.push(idx-1);if(px<w-1)stack.push(idx+1);if(py>0)stack.push(idx-w);if(py<h-1)stack.push(idx+w);
+        }
+        ctx.putImageData(img,0,0);
+      }
       async function saveCurrentDrawing(){if(!project)return;project.current=await compressPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data);project.updated=Date.now();putProject().catch(()=>status('Could not save to Google Drive. Please try Save again.'));}
-      canvas.addEventListener('pointerdown',e=>{if(!project)return;canvas.setPointerCapture(e.pointerId);const p=point(e),tool=$('cmTool').value,color=$('cmColor').value,size=Number($('cmSize').value);const px=Math.max(0,Math.min(canvas.width-1,Math.floor(p.x))),py=Math.max(0,Math.min(canvas.height-1,Math.floor(p.y)));activeRegion=(!$('cmAnti').checked||!regionMap)?-1:regionMap[py*canvas.width+px];snapshot();if(tool==='bucket'){bucket(p.x,p.y,color);saveCurrentDrawing();return;}drawing=true;currentStroke={tool,color:tool==='eraser'?'#ffffff':color,size,points:[p],regionMask:tool==='brush'?buildBrushRegion(p.x,p.y):null};if(currentStroke.tool==='eraser'){drawClippedSegment(p,p,currentStroke.color,size,true,null);}else{drawClippedSegment(p,p,currentStroke.color,size,false,currentStroke.regionMask||null);}});
-      let pendingPointer=null,drawFrame=0;canvas.addEventListener('pointermove',e=>{if(!drawing||!currentStroke)return;pendingPointer=point(e);if(drawFrame)return;drawFrame=requestAnimationFrame(()=>{drawFrame=0;if(!drawing||!currentStroke||!pendingPointer)return;const p=pendingPointer;pendingPointer=null;const prev=currentStroke.points[currentStroke.points.length-1];drawSegment(prev,p,currentStroke.color,currentStroke.size);currentStroke.points.push(p);});});
-      function finishStroke(){if(!drawing||!currentStroke)return;if(drawFrame){cancelAnimationFrame(drawFrame);drawFrame=0;}if(pendingPointer){const p=pendingPointer,prev=currentStroke.points[currentStroke.points.length-1];drawSegment(prev,p,currentStroke.color,currentStroke.size);currentStroke.points.push(p);pendingPointer=null;}drawing=false;currentStroke=null;activeRegion=0;saveCurrentDrawing();}
-      canvas.addEventListener('pointerup',finishStroke);canvas.addEventListener('pointercancel',finishStroke);
-      $('cmAddBlank').onclick=async()=>{try{canvas.width=1600;canvas.height=1200;ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);baseCanvas.width=canvas.width;baseCanvas.height=canvas.height;baseCtx=baseCanvas.getContext('2d');baseCtx.fillStyle='#fff';baseCtx.fillRect(0,0,baseCanvas.width,baseCanvas.height);buildBarrierMask(ctx.getImageData(0,0,canvas.width,canvas.height));project={id:crypto.randomUUID(),name:'Blank canvas',created:Date.now(),updated:Date.now(),width:canvas.width,height:canvas.height,base:null,current:null,events:[],history:null,driveFileId:null};project.base=await compressPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data);project.current=project.base;undoStack=[];await putProject();openEditor();status('Blank canvas created. Everything you draw can be erased back to white.');}catch(err){status(err.message||'Could not create a blank canvas.');}};
+      function drawSegment(a,b){
+        if(!currentStroke)return;
+        if(currentStroke.tool==='eraser'){restoreUnclippedBase(a,b,currentStroke.size);return;}
+        if(currentStroke.regionMask){drawClippedSegment(a,b,currentStroke.color,currentStroke.size,currentStroke.regionMask);return;}
+        ctx.save();ctx.globalCompositeOperation='source-over';ctx.strokeStyle=currentStroke.color;ctx.lineWidth=currentStroke.size;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore();
+      }
+      canvas.addEventListener('pointerdown',e=>{
+        if(!project||drawing)return;const p=point(e),tool=$('cmTool').value,color=$('cmColor').value,size=Number($('cmSize').value);
+        if(tool==='bucket'){snapshot();bucket(p.x,p.y,color);saveCurrentDrawing();return;}
+        snapshot();canvas.setPointerCapture(e.pointerId);
+        const regionMask=tool==='brush'&&$('cmAnti').checked?buildBrushRegion(p.x,p.y):null;
+        if(tool==='brush'&&$('cmAnti').checked&&!regionMask)return;
+        drawing=true;currentStroke={tool,color,size,regionMask,lastPoint:p};drawSegment(p,p);
+      });
+      let pendingPointer=null,drawFrame=0;
+      canvas.addEventListener('pointermove',e=>{
+        if(!drawing||!currentStroke)return;const events=e.getCoalescedEvents?e.getCoalescedEvents():[e];for(const ev of events)pendingPointer=point(ev);
+        if(drawFrame)return;drawFrame=requestAnimationFrame(()=>{drawFrame=0;if(!drawing||!currentStroke||!pendingPointer)return;const p=pendingPointer;pendingPointer=null;const prev=currentStroke.lastPoint||p;drawSegment(prev,p);currentStroke.lastPoint=p;});
+      });
+      function finishStroke(){
+        if(!drawing||!currentStroke)return;if(drawFrame){cancelAnimationFrame(drawFrame);drawFrame=0;}
+        if(pendingPointer){const p=pendingPointer,prev=currentStroke.lastPoint||p;drawSegment(prev,p);pendingPointer=null;}
+        drawing=false;currentStroke=null;saveCurrentDrawing();
+      }
+      canvas.addEventListener('pointerup',finishStroke);canvas.addEventListener('pointercancel',finishStroke);canvas.addEventListener('lostpointercapture',finishStroke);
+      $('cmAddBlank').onclick=async()=>{try{canvas.width=1600;canvas.height=1200;ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);setBaseFromCanvas();project={id:crypto.randomUUID(),name:'Blank canvas',created:Date.now(),updated:Date.now(),width:canvas.width,height:canvas.height,base:null,current:null,events:[],history:null,driveFileId:null};project.base=await compressPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data);project.current=project.base;undoStack=[];await putProject();openEditor();status('Blank canvas created. Everything you draw can be erased back to white.');}catch(err){status(err.message||'Could not create a blank canvas.');}};
       $('cmUpload').onchange=async e=>{const files=Array.from(e.target.files||[]);if(!files.length)return;try{for(const file of files){await imageToCanvas(file);project={id:crypto.randomUUID(),name:file.name,created:Date.now(),updated:Date.now(),width:canvas.width,height:canvas.height,base:null,current:null,events:[],history:null,driveFileId:null};project.base=await compressPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data);project.current=project.base;undoStack=[];await putProject();status('Image saved to Google Drive. Choose Draw to start coloring.');}}catch(err){status(err.message||'Could not save image to Google Drive.');}e.target.value='';};
-      async function loadProject(idOrProject){const p=typeof idOrProject==='object'&&idOrProject?idOrProject:(await getProjects()).find(x=>x.id===idOrProject);if(!p)throw new Error('That project could not be found in Google Drive.');project=p;canvas.width=p.width;canvas.height=p.height;const basePixels=await unpackPixels(p.base||p.current);baseCanvas.width=p.width;baseCanvas.height=p.height;baseCtx=baseCanvas.getContext('2d');baseCtx.putImageData(new ImageData(new Uint8ClampedArray(basePixels),p.width,p.height),0,0);buildBarrierMask({data:new Uint8ClampedArray(basePixels),width:p.width,height:p.height});const arr=await unpackPixels(p.current||p.base);ctx.putImageData(new ImageData(new Uint8ClampedArray(arr),p.width,p.height),0,0);project.events=[];undoStack=[];status('Opened '+p.name+'.');}
-      const strengthInput=$('cmStrength'),strengthValue=$('cmStrengthValue'),smoothInput=$('cmSmooth');function rebuildProtection(){if(!project||!baseCanvas.width)return;buildBarrierMask(baseCtx.getImageData(0,0,baseCanvas.width,baseCanvas.height));}strengthInput.addEventListener('input',()=>{strengthValue.value=strengthInput.value;strengthValue.textContent=strengthInput.value;rebuildProtection();});smoothInput.addEventListener('change',rebuildProtection);$('cmUndo').onclick=()=>{if(undoStack.length){ctx.putImageData(undoStack.pop(),0,0);saveCurrentDrawing();}};
+      async function loadProject(idOrProject){const p=typeof idOrProject==='object'&&idOrProject?idOrProject:(await getProjects()).find(x=>x.id===idOrProject);if(!p)throw new Error('That project could not be found in Google Drive.');project=p;canvas.width=p.width;canvas.height=p.height;const baseData=await unpackPixels(p.base||p.current);baseCanvas.width=p.width;baseCanvas.height=p.height;baseCtx=baseCanvas.getContext('2d',{willReadFrequently:true});baseCtx.putImageData(new ImageData(new Uint8ClampedArray(baseData),p.width,p.height),0,0);basePixels=baseCtx.getImageData(0,0,p.width,p.height).data;buildBarrierMask({data:basePixels,width:p.width,height:p.height});const arr=await unpackPixels(p.current||p.base);ctx.putImageData(new ImageData(new Uint8ClampedArray(arr),p.width,p.height),0,0);project.events=[];undoStack=[];status('Opened '+p.name+'.');}
+      const strengthInput=$('cmStrength'),strengthValue=$('cmStrengthValue'),smoothInput=$('cmSmooth');function rebuildProtection(){if(!project||!baseCanvas.width)return;basePixels=baseCtx.getImageData(0,0,baseCanvas.width,baseCanvas.height).data;buildBarrierMask({data:basePixels,width:baseCanvas.width,height:baseCanvas.height});}strengthInput.addEventListener('input',()=>{strengthValue.value=strengthInput.value;strengthValue.textContent=strengthInput.value;rebuildProtection();});smoothInput.addEventListener('change',rebuildProtection);$('cmUndo').onclick=()=>{if(undoStack.length){ctx.putImageData(undoStack.pop(),0,0);saveCurrentDrawing();}};
       $('cmSave').onclick=()=>{if(project)putProject().then(()=>status('Saved to Google Drive.')).catch(e=>status(e.message||'Could not save to Google Drive.'));else status('Add an image first.');};
       function fitCanvasToScreen(){const workspace=$('cmCanvas').parentElement;if(!workspace||!canvas.width||!canvas.height)return;const availableWidth=Math.max(1,workspace.clientWidth-24),availableHeight=Math.max(1,workspace.clientHeight-24),scale=Math.min(availableWidth/canvas.width,availableHeight/canvas.height);canvas.style.width=Math.max(1,Math.floor(canvas.width*scale))+'px';canvas.style.height=Math.max(1,Math.floor(canvas.height*scale))+'px';}
       const cmResizeObserver=new ResizeObserver(fitCanvasToScreen);cmResizeObserver.observe($('cmCanvas').parentElement);window.addEventListener('resize',fitCanvasToScreen);
