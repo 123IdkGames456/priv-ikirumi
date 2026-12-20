@@ -1474,7 +1474,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         const oldId=p.driveFileId||null;
         if(!Number.isInteger(p.drawingNumber)||p.drawingNumber<1){
           const existing=await listDriveProjects();
-          const numbers=existing.map(file=>{const m=String(file.name||'').match(/^(\\d+)\\.json$/i);return m?Number(m[1]):0;});
+          const numbers=existing.map(file=>{const m=String(file.name||'').match(/^(\d+)\.json$/i);return m?Number(m[1]):0;});
           p.drawingNumber=Math.max(0,...numbers)+1;
         }
         const filename=String(p.drawingNumber)+'.json';
