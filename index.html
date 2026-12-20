@@ -1459,7 +1459,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         if(!folder)throw new Error('Google Drive did not return the Color Me folder.');
         driveFolderId=folder.id;return driveFolderId;
       }
-      async function listDriveProjects(){const folder=await ensureDriveFolder();const data=await globalFilesRequest({action:'list',folder});if(!data||!data.ok)throw new Error('Could not list Color Me projects in Google Drive.');return (data.files||[]).filter(x=>/^cm-project-[a-z0-9-]+-\d+\.json$/i.test(x.name||''));}
+      async function listDriveProjects(){const folder=await ensureDriveFolder();const data=await globalFilesRequest({action:'list',folder});if(!data||!data.ok)throw new Error('Could not list Color Me projects in Google Drive.');return (data.files||[]).filter(x=>String(x.name||'').toLowerCase().startsWith('cm-project-')&&String(x.name||'').toLowerCase().endsWith('.json'));}
       async function uploadProjectFile(filename,payload){
         const folder=await ensureDriveFolder();
         const blob=new Blob([JSON.stringify(payload)],{type:'application/json'});
@@ -1486,7 +1486,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       function putProject(){if(!project)return Promise.resolve();const task=saveQueue.then(()=>saveProjectToDrive(project));saveQueue=task.catch(()=>{});return task;}
       async function getProjects(){
         const files=await listDriveProjects(), rows=[];
-        for(const file of files){const result=await globalFilesRequest({action:'getFile',fileId:file.id});if(!result||!result.ok||!result.file||typeof result.file.content!=='string')continue;try{const p=JSON.parse(result.file.content);p.driveFileId=file.id;p.events=await unpackHistory(p.history);rows.push(p);}catch{}}
+        for(const file of files){const result=await globalFilesRequest({action:'getFile',fileId:file.id});if(!result||!result.ok||!result.file||typeof result.file.content!=='string')continue;try{const p=JSON.parse(result.file.content);if(!p||!p.id||!p.base||!p.width||!p.height)continue;p.driveFileId=file.id;p.events=await unpackHistory(p.history);rows.push(p);}catch{}}
         const newest=new Map();for(const p of rows){const prior=newest.get(p.id);if(!prior||(p.updated||0)>(prior.updated||0))newest.set(p.id,p);}
         projectsCache=Array.from(newest.values()).sort((x,y)=>(y.updated||0)-(x.updated||0));return projectsCache;
       }
