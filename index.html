@@ -1507,6 +1507,22 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         if(blob.size>14*1024*1024)throw new Error('This drawing data is too large to save to Drive (14 MB limit).');
         return uploadBlobFile(blob,filename,targetFolder);
       }
+      async function keepOneColorMeFilePerName(folder,preferredIds){
+        const listed=await globalFilesRequest({action:'list',folder});
+        if(!listed||!listed.ok)throw new Error('Could not check for duplicate drawing files.');
+        const wanted=['original.png','pixelpos.json','drawing.json'];
+        for(const name of wanted){
+          const matches=(listed.files||[]).filter(file=>String(file.name||'').trim().toLowerCase()===name);
+          if(matches.length<2)continue;
+          const preferred=String(preferredIds[name]||'');
+          const keep=matches.find(file=>String(file.id)===preferred)||matches[0];
+          for(const duplicate of matches){
+            if(String(duplicate.id)===String(keep.id))continue;
+            const removed=await globalFilesRequest({action:'delete',folder,fileId:duplicate.id});
+            if(!removed||!removed.ok)throw new Error('Could not remove duplicate '+name+' from this drawing folder.');
+          }
+        }
+      }
       async function saveProjectToDrive(p){
         p.updated=Date.now();
         p.history=await compressedHistory(p.events||[]);
@@ -1535,6 +1551,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
         if(oldDrawingId&&String(oldDrawingId)!==String(uploaded.id))await globalFilesRequest({action:'delete',folder:p.folderId,fileId:oldDrawingId});
         if(oldPixelposId&&String(oldPixelposId)!==String(sparseUpload.id))await globalFilesRequest({action:'delete',folder:p.folderId,fileId:oldPixelposId});
         if(legacyFileId)await globalFilesRequest({action:'delete',folder:driveFolderId,fileId:legacyFileId});
+        await keepOneColorMeFilePerName(p.folderId,{'original.png':p.originalFileId,'pixelpos.json':p.pixelposFileId,'drawing.json':p.drawingFileId});
         projectsCache=projectsCache.filter(x=>x.id!==p.id);projectsCache.push(p);renderProjects();
       }
       function putProject(){if(!project)return Promise.resolve();const task=saveQueue.then(()=>saveProjectToDrive(project));saveQueue=task.catch(()=>{});return task;}
