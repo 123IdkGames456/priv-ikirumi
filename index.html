@@ -1520,7 +1520,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       let barrierMask=null,basePixels=null;
       function buildBarrierMask(imageData){
         const d=imageData.data,total=imageData.width*imageData.height,mask=new Uint8Array(total);
-        const threshold=Number($('cmStrength')?.value||18),edgeLimit=Math.min(255,threshold+48);
+        const threshold=Number($('cmStrength')?.value||18),edgeLimit=Math.min(255,threshold+72);
         for(let i=0,p=0;i<total;i++,p+=4){
           const lum=.2126*d[p]+.7152*d[p+1]+.0722*d[p+2];
           // Include anti-aliased dark edge pixels in the protected line, not just pure black pixels.
@@ -1579,7 +1579,7 @@ Each HTML app should have its own Drive data folder, separate from its HTML file
       function buildBrushRegion(x,y){
         const w=canvas.width,h=canvas.height,total=w*h,sx=Math.max(0,Math.min(w-1,Math.floor(x))),sy=Math.max(0,Math.min(h-1,Math.floor(y)));
         if(!basePixels)return null;
-        const start=sy*w+sx,sk=start*4,tol=42,allowed=new Uint8Array(total),tr=basePixels[sk],tg=basePixels[sk+1],tb=basePixels[sk+2];
+        const start=sy*w+sx,sk=start*4,tol=90,allowed=new Uint8Array(total),tr=basePixels[sk],tg=basePixels[sk+1],tb=basePixels[sk+2];
         const colorMatches=idx=>{
           if($('cmAnti').checked&&barrierMask&&barrierMask[idx]>=128)return false;
           const k=idx*4;return Math.abs(basePixels[k]-tr)<=tol&&Math.abs(basePixels[k+1]-tg)<=tol&&Math.abs(basePixels[k+2]-tb)<=tol;
