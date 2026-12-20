@@ -24,7 +24,7 @@ function doGet(e) {
     if (action === 'list') {
       result = listFolder_(String(p.folder || ALLOWED_FOLDER_IDS[0]));
     } else if (action === 'getFile') {
-      result = getTextFile_(String(p.fileId || ''));
+      result = getFileData_(String(p.fileId || ''));
     } else if (action === 'createFolder') {
       result = createFolder_(String(p.folder || ''), String(p.name || ''));
     } else if (action === 'delete') {
@@ -98,40 +98,30 @@ function listFolder_(folderId) {
   };
 }
 
-function getTextFile_(fileId) {
+function getFileData_(fileId) {
   if (!fileId) throw new Error('A file ID is required.');
   const file = DriveApp.getFileById(fileId);
   const parents = file.getParents();
   let allowed = false;
   while (parents.hasNext()) {
-    const parent = parents.next();
-    const parentId = parent.getId();
-    if (ALLOWED_FOLDER_IDS.indexOf(parentId) !== -1) {
-      allowed = true;
-      break;
-    }
-    try {
-      requireAllowedFolderOrChild_(parentId);
-      allowed = true;
-      break;
-    } catch (ignored) {}
+    const parentId = parents.next().getId();
+    if (ALLOWED_FOLDER_IDS.indexOf(parentId) !== -1) { allowed = true; break; }
+    try { requireAllowedFolderOrChild_(parentId); allowed = true; break; } catch (ignored) {}
   }
   if (!allowed) throw new Error('This file is outside the configured Ikirumi folders.');
   const mimeType = String(file.getMimeType() || '').toLowerCase();
-  const textFile = mimeType.startsWith('text/') || /^(application\/(json|javascript|xml|x-javascript)|image\/svg\+xml)$/.test(mimeType);
-  if (!textFile && !/\.(html?|json|txt|js|css|xml)$/i.test(file.getName())) {
-    throw new Error('Only text, HTML, JavaScript, CSS, XML, and JSON files can be opened here.');
+  const size = file.getSize();
+  if (size > 15 * 1024 * 1024) throw new Error('This file is too large to read through the web app (15 MB maximum).');
+  const blob = file.getBlob();
+  if (mimeType.startsWith('image/')) {
+    return { ok:true, file:{ id:file.getId(), name:file.getName(), mimeType:mimeType, size:size, dataBase64:Utilities.base64Encode(blob.getBytes()) } };
   }
-  if (file.getSize() > 10 * 1024 * 1024) throw new Error('Text file is too large (10 MB maximum).');
-  return {
-    ok: true,
-    file: {
-      id: file.getId(),
-      name: file.getName(),
-      mimeType: mimeType,
-      content: file.getBlob().getDataAsString('UTF-8')
-    }
-  };
+  const textFile = mimeType.startsWith('text/') || /^(application\\/(json|javascript|xml|x-javascript)|image\\/svg\\+xml)$/.test(mimeType);
+  if (!textFile && !/\\.(html?|json|txt|js|css|xml)$/i.test(file.getName())) {
+    throw new Error('Only images and text, HTML, JavaScript, CSS, XML, and JSON files can be opened here.');
+  }
+  if (size > 10 * 1024 * 1024) throw new Error('Text file is too large (10 MB maximum).');
+  return { ok:true, file:{ id:file.getId(), name:file.getName(), mimeType:mimeType, content:blob.getDataAsString('UTF-8') } };
 }
 
 function deleteFile_(folderId, fileId) {
